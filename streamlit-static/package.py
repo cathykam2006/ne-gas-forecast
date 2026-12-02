@@ -9,8 +9,10 @@ streamlit-static/index.html, and writes manifest.json listing them. Run by
     python streamlit-static/package.py site/dist/app
 """
 import json
+import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,5 +30,8 @@ for rel in files:
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / rel, dst)
 shutil.copy2(ROOT / "streamlit-static" / "index.html", OUT / "index.html")
-(OUT / "manifest.json").write_text(json.dumps({"files": files}, indent=1))
+# A version tag for this build (the commit, or the time when run by hand). The page adds it to every
+# file URL, so browsers fetch the new code after each publish instead of reusing a saved copy.
+version = (os.environ.get("GITHUB_SHA") or time.strftime("%Y%m%d%H%M%S"))[:12]
+(OUT / "manifest.json").write_text(json.dumps({"version": version, "files": files}, indent=1))
 print(f"packaged {len(files)} files into {OUT}")

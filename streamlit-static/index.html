@@ -97,7 +97,9 @@
     // app always shows the data from the latest site build.
     const manifest = await (await fetch("./manifest.json", { cache: "no-cache" })).json();
     const files = {};
-    for (const path of manifest.files) files[path] = { url: `./${path}` };
+    // The build's version tag makes browsers fetch fresh files after every publish.
+    const tag = manifest.version ? `?v=${manifest.version}` : "";
+    for (const path of manifest.files) files[path] = { url: `./${path}${tag}` };
 
     mount(
       {
