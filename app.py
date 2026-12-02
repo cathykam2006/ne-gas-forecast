@@ -16,7 +16,77 @@ from src.nymex import MARKET
 from src.plotting import (GRID, INK, INK_2, MODEL_COLORS, NEUTRAL, SCENARIO_COLORS,
                           SERIES, SURFACE)
 
-st.set_page_config(page_title="New England Gas Forecast", layout="wide")
+st.set_page_config(page_title="New England Gas Forecast", layout="wide", page_icon=":material/local_fire_department:")
+
+# ------------------------------------------------------------------ look (styling only)
+PINE, PINE2, FLAME, UI_MUTE, UI_LINE = "#0E2A21", "#1C4535", "#F2A541", "#5C615E", "#E4E3DF"
+st.markdown(f"""<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+.stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp button, .stApp td, .stApp th, .stApp summary,
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp [data-baseweb="select"] div {{
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }}
+[data-testid="stMainBlockContainer"] {{ max-width: 1320px; padding-top: 3.2rem; }}
+[data-testid="stDeployButton"], [data-testid="stAppDeployButton"] {{ display: none; }}
+.stApp h2, .stApp h3 {{ letter-spacing: -.015em; }}
+
+/* header band */
+.nehead {{ position: relative; overflow: hidden; border-radius: 20px; padding: 30px 34px 26px; color: #fff; margin-bottom: 4px;
+          background: radial-gradient(500px 260px at 92% 0%, #F2A54133 0%, transparent 62%),
+                      linear-gradient(135deg, {PINE} 0%, {PINE2} 100%); }}
+.nehead::before {{ content: ""; position: absolute; right: -40px; bottom: -70px; width: 420px; height: 220px; opacity: .22; pointer-events: none;
+   background: repeating-radial-gradient(ellipse at 100% 100%, transparent 0 18px, #ffffff 18px 19px); }}
+.nehead .tag {{ position: relative; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em;
+               text-transform: uppercase; color: {FLAME}; background: #F2A54114; border: 1px solid #F2A54145; border-radius: 999px; padding: 5px 12px; }}
+.stApp .nehead h1 {{ position: relative; color: #fff !important; font-size: clamp(26px, 3.6vw, 42px) !important; font-weight: 800 !important;
+                    letter-spacing: -.02em; line-height: 1.08; margin: 14px 0 8px; padding: 0; }}
+.stApp .nehead h1 [data-heading-text] {{ color: #fff !important; }}
+.nehead [data-testid="stHeaderActionElements"] {{ display: none; }}
+.stApp .nehead p.sub {{ position: relative; color: #CFDDD6; font-size: 16px !important; line-height: 1.55; max-width: 78ch; margin: 0; }}
+.stApp .nehead p.by {{ position: relative; color: #9DB5AA; font-size: 14px !important; margin: 12px 0 0; }}
+.nehead p.by b {{ color: #F2F7F4; }}
+.nstats {{ position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }}
+.nstat {{ background: #ffffff0D; border: 1px solid #ffffff1F; border-radius: 14px; padding: 13px 15px; }}
+.nstat b {{ display: flex; align-items: center; flex-wrap: nowrap; white-space: nowrap; font-size: 24px; font-weight: 700; letter-spacing: -.01em; color: #fff; font-variant-numeric: tabular-nums; }}
+.nstat span {{ display: block; font-size: 12.5px; line-height: 1.35; color: #B4C9BF; margin-top: 2px; }}
+.nstat.live b::before {{ content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: {FLAME};
+                        flex: none; margin: 0 8px 0 0; box-shadow: 0 0 0 3px #F2A54133; }}
+@media (max-width: 900px) {{ .nstats {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+@media (max-width: 640px) {{ .nehead {{ padding: 24px 18px 20px; }} .nstat b {{ font-size: 20px; }} }}
+
+/* tab bar: large and pinned to the top while scrolling */
+[data-testid="stTabs"] [role="tablist"] {{ position: sticky; top: 0; z-index: 20; background: #fcfcfbF2; backdrop-filter: blur(6px);
+   border-bottom: 1px solid {UI_LINE}; gap: 2px; padding-top: 6px; margin-top: 8px; }}
+[data-testid="stTabs"] [role="tab"] {{ min-height: 50px; padding: 0 14px; }}
+[data-testid="stTabs"] [role="tab"] p {{ font-size: 15.5px; font-weight: 600; color: {UI_MUTE}; }}
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] p {{ color: #0b0b0b; }}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"] {{ height: 3px; border-radius: 3px 3px 0 0; }}
+
+/* headline figures as cards */
+[data-testid="stMain"] [data-testid="stMetric"] {{ background: #fff; border: 1px solid {UI_LINE}; border-radius: 14px; padding: 14px 16px 12px; height: 100%; }}
+[data-testid="stMain"] [data-testid="stMetricLabel"] p {{ font-weight: 600; color: {UI_MUTE}; font-size: 13.5px; }}
+[data-testid="stMain"] [data-testid="stMetricLabel"], [data-testid="stMain"] [data-testid="stMetricLabel"] div,
+[data-testid="stMain"] [data-testid="stMetricLabel"] p {{ white-space: normal; overflow: visible; text-overflow: clip; }}
+[data-testid="stMain"] [data-testid="stMetricValue"] {{ font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }}
+[data-testid="stElementContainer"]:has(> [data-testid="stMetric"]) {{ height: 100%; }}
+
+/* charts and tables sit on cards */
+[data-testid="stMain"] [data-testid="stPlotlyChart"] {{ background: #fff; border: 1px solid {UI_LINE}; border-radius: 14px; padding: 8px 6px 2px; }}
+[data-testid="stMain"] [data-testid="stDataFrame"] {{ border-radius: 12px; overflow: hidden; }}
+[data-testid="stMain"] [data-testid="stExpander"] details {{ border-radius: 12px; border-color: {UI_LINE}; background: #fff; }}
+
+/* choice buttons (all are side-by-side options) look like a segmented control */
+[data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"] {{ display: inline-flex; flex-wrap: wrap; gap: 0; background: #EFEEEA;
+   border-radius: 11px; padding: 3px; }}
+[data-testid="stMain"] [data-testid="stRadioOption"] {{ margin: 0; padding: 7px 14px; border-radius: 8px; min-height: 38px;
+   display: flex; align-items: center; cursor: pointer; }}
+[data-testid="stMain"] [data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) {{ display: none; }}
+[data-testid="stMain"] [data-testid="stRadioOption"]:hover {{ background: #ffffff99; }}
+[data-testid="stMain"] [data-testid="stRadioOption"][data-selected="true"] {{ background: #fff; box-shadow: 0 1px 3px #0b0b0b26; }}
+[data-testid="stMain"] [data-testid="stRadioOption"] p {{ font-size: 14px; font-weight: 500; }}
+[data-testid="stMain"] [data-testid="stRadioOption"][data-selected="true"] p {{ font-weight: 700; color: #1d5fae; }}
+[data-testid="stMain"] [data-testid="stRadioOption"][data-focus-visible="true"] {{ outline: 2px solid #2a78d6; }}
+[data-testid="stMain"] [data-testid="stRadio"] [data-testid="stWidgetLabel"] p {{ font-weight: 600; color: {UI_MUTE}; font-size: 13.5px; }}
+</style>""", unsafe_allow_html=True)
 P = config.PROCESSED_DIR
 
 
@@ -301,11 +371,7 @@ def demand_outlook_chart(do: dict):
 
 
 D = load(data_stamp())
-st.title("New England Natural Gas: Demand & Price Forecasting")
-st.caption("New England utility gas demand by state and company, Massachusetts GAF/LDAF per therm, "
-           "and Henry Hub spot and NYMEX futures prices · public EIA, CME NYMEX, Massachusetts DPU and "
-           "ERA5 weather data · "
-           "Created by Cathy Kam")
+head_slot = st.empty()   # header band, filled once the data is loaded (below)
 
 if D is None:
     st.warning("No processed data found. Run `python -m src.pipeline --pull` with "
@@ -313,6 +379,34 @@ if D is None:
     st.stop()
 
 m = D["meta"]
+
+
+def _month(s, fmt):
+    try:
+        return pd.Timestamp(s).strftime(fmt)
+    except Exception:  # noqa: BLE001
+        return str(s)
+
+
+nxh = {**m, **(D.get("nx_meta") or {})}   # newest NYMEX figures win
+tiles = []
+if nxh.get("nymex_front_last") is not None:
+    tiles.append(("live", f"${nxh['nymex_front_last']:.2f}/MMBtu",
+                  f"NYMEX Henry Hub front month, settled {_month(nxh.get('nymex_front_through'), '%b %-d, %Y')}"))
+ws = nxh.get("nymex_winter_strip") or {}
+if ws.get("mmbtu") is not None:
+    tiles.append(("", f"${ws['mmbtu']:.2f}/MMBtu", f"Futures average, {ws.get('label', 'rest of winter')}"))
+tiles.append(("", _month(m.get("price_data_through"), "%b %-d, %Y"), "Henry Hub spot data through (weekly)"))
+tiles.append(("", _month(m.get("demand_data_through"), "%b %Y"), "Utility demand data through (EIA monthly)"))
+head_slot.markdown(
+    "<div class='nehead'><span class='tag'>New England natural gas · Demand &amp; price forecasts</span>"
+    "<h1>New England Natural Gas: Demand &amp; Price Forecasting</h1>"
+    "<p class='sub'>New England utility gas demand by state and company, Massachusetts GAF/LDAF per therm, and Henry "
+    "Hub spot and NYMEX futures prices · public EIA, CME NYMEX, Massachusetts DPU and ERA5 weather data</p>"
+    "<p class='by'>Created by <b>Cathy Kam</b></p>"
+    "<div class='nstats'>" + "".join(f"<div class='nstat {c}'><b>{v}</b><span>{k}</span></div>" for c, v, k in tiles)
+    + "</div></div>", unsafe_allow_html=True)
+
 tab_co, tab_ne, tab_d, tab_t, tab_p, tab_m = st.tabs(
     ["Gas companies", "New England by state", "Massachusetts demand", "MA price per therm",
      "Henry Hub price", "Method"])
