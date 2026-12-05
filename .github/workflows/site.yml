@@ -1,8 +1,7 @@
 # Builds the Observable Framework site in site/ from data/processed and publishes it to GitHub Pages.
 # Runs after every push to main that touches the site or the data, and after the NYMEX daily update
 # and weekly refresh finish (their data commits are made by the Actions bot, which does not trigger
-# push events, so workflow_run picks them up). It also re-runs after GitHub's branch-based
-# "pages build and deployment", which would otherwise overwrite the site and remove /app/.
+# push events, so workflow_run picks them up).
 name: Publish site
 
 on:
@@ -10,7 +9,7 @@ on:
     branches: [main]
     paths: ["site/**", "data/processed/**", "src/**", "app.py", "streamlit-static/**", ".github/workflows/site.yml"]
   workflow_run:
-    workflows: ["NYMEX daily update", "Weekly data refresh", "DPU GAF update", "pages build and deployment"]
+    workflows: ["NYMEX daily update", "Weekly data refresh", "DPU GAF update"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
