@@ -100,7 +100,8 @@ def fit_gaf(tf: pd.DataFrame, hh: pd.Series) -> pd.DataFrame:
         s = s[s["n"] >= 4].dropna()
         if len(s) < 8:
             continue
-        s = s.sort_values("season", key=lambda x: x.str.split("-").str[1] + x.str.startswith("peak").astype(str))
+        s["order"] = s["season"].str.split("-").str[1].astype(int) * 2 + (s["kind"] == "peak")
+        s = s.sort_values("order").reset_index(drop=True)          # off-peak (May) before peak (Nov)
         X = np.column_stack([(s["kind"] == "peak"), (s["kind"] == "offpeak"), s["hh"]]).astype(float)
         y = s["gaf"].to_numpy()
         beta, *_ = np.linalg.lstsq(X, y, rcond=None)
@@ -108,10 +109,20 @@ def fit_gaf(tf: pd.DataFrame, hh: pd.Series) -> pd.DataFrame:
         # out of sample: refit without the last four seasons, then forecast them
         bh, *_ = np.linalg.lstsq(X[:-4], y[:-4], rcond=None)
         ho = np.abs(y[-4:] - X[-4:] @ bh)
+        # benchmarks on the same four seasons: (1) the same season a year earlier;
+        # (2) that season's Henry Hub + the company's average GAF-minus-Henry Hub spread for the season type
+        test = s.iloc[-4:]
+        last = [s.loc[(s["kind"] == k) & (s["order"] == o - 2), "gaf"] for k, o in zip(test["kind"], test["order"])]
+        naive_ly = np.array([v.iloc[0] if len(v) else np.nan for v in last])
+        spread = (s.iloc[:-4]["gaf"] - s.iloc[:-4]["hh"]).groupby(s.iloc[:-4]["kind"]).mean()
+        naive_sp = test["hh"].to_numpy() + test["kind"].map(spread).to_numpy()
         rows.append({"company": co, "a_peak": beta[0], "a_offpeak": beta[1], "b_hh": beta[2],
                      "resid_sd": float(np.std(resid, ddof=3)), "seasons": len(s),
                      "r2": float(1 - resid.var() / y.var()),
-                     "holdout_mae": float(ho.mean()), "holdout_seasons": ", ".join(s["season"].iloc[-4:])})
+                     "holdout_mae": float(ho.mean()), "holdout_seasons": ", ".join(s["season"].iloc[-4:]),
+                     "holdout_mae_last_year": float(np.nanmean(np.abs(naive_ly - y[-4:]))),
+                     "holdout_mae_hh_spread": float(np.mean(np.abs(naive_sp - y[-4:]))),
+                     "holdout_avg_gaf": float(y[-4:].mean())})
     return pd.DataFrame(rows)
 
 

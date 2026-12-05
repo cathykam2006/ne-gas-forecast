@@ -789,70 +789,149 @@ with tab_ma:
                    f"Forecast months start where EIA's monthly data ends ({sd['month'].min():%b %Y}).")
 
         # ---------------- (1b) price forecast by company ----------------
-        st.markdown("### Price forecast by company: supply (GAF) + distribution adjustments (LDAF)")
+        st.markdown("### Price forecast by company: what makes up the price per therm")
         pf = pf.copy()
         pf["name"] = pf["company"].map(MA_SHORT).fillna(pf["company"])
         p_order = [o for o in order if o in set(pf["name"])] + sorted(set(pf["name"]) - set(order))
-        for i_, n_ in enumerate(p for p in p_order if p not in col_of):
-            col_of[n_] = MA_COLORS[(len(order) + i_) % len(MA_COLORS)]
-        part = st.radio("Price", ["GAF + LDAF ($/therm)", "GAF only (gas supply)"], horizontal=True, key="ma_price")
-        ycol = "total_therm" if part.startswith("GAF +") else "gaf_therm"
-        fig = go.Figure()
-        for n in p_order:
-            g = pf[pf["name"] == n]
-            fig.add_trace(go.Scatter(x=g["month"], y=g[ycol], name=n, mode="lines+markers",
-                                     line=dict(color=col_of[n], width=2, shape="hv"),
-                                     marker=dict(size=[5 if s_ != "forecast" else 8 for s_ in g["source"]],
-                                                 symbol=["circle" if s_ != "forecast" else "circle-open" for s_ in g["source"]]),
-                                     customdata=g["source"],
-                                     hovertemplate=n + ": $%{y:.3f}/therm (%{customdata})<extra></extra>"))
-        first_fc = pf.loc[pf["source"] == "forecast", "month"].min()
-        if pd.notna(first_fc):
-            fig.add_vrect(x0=first_fc - pd.Timedelta(days=15), x1=pf["month"].max() + pd.Timedelta(days=15),
-                          fillcolor=FC_WASH, line_width=0, layer="below")
-            fig.add_annotation(x=first_fc, y=1, yref="paper", text="<b>Forecast</b>", showarrow=False,
-                               xanchor="left", yanchor="top", font=dict(size=11, color=INK_2))
-        st.plotly_chart(style(fig, f"Residential heating {'GAF + LDAF' if ycol == 'total_therm' else 'GAF'} by company, "
-                                   "next 12 months", "$/therm", 460), width="stretch")
+        # one row per company and season: averages over the season's months in the horizon
+        ss = (pf.groupby(["name", "season"], as_index=False)
+              .agg(month0=("month", "min"), month1=("month", "max"), hh=("henry_hub_therm", "mean"),
+                   gaf=("gaf_therm", "mean"), lo=("gaf_lo90", "mean"), hi=("gaf_hi90", "mean"),
+                   ldaf=("ldaf_therm", "mean"), src=("source", "first")))
+        ss["total"] = ss["gaf"] + ss["ldaf"]
+        seasons = ss.drop_duplicates("season").sort_values("month0")
+        def _slabel(r_):
+            kind, yr = r_["season"].split("-")
+            yr = int(yr)
+            tag = "filed" if r_["src"] != "forecast" else "forecast"
+            return (f"Winter {yr}/{str(yr + 1)[-2:]} ({tag})" if kind == "peak" else f"Summer {yr} ({tag})")
+        seasons["label"] = seasons.apply(_slabel, axis=1)
+        lab_of = dict(zip(seasons["season"], seasons["label"]))
+        ss["label"] = ss["season"].map(lab_of)
 
-        pick_p = st.selectbox("Company detail", p_order, key="ma_pick_p")
-        g = pf[pf["name"] == pick_p]
+        per = st.radio("Season", seasons["label"].tolist(), horizontal=True, key="ma_season")
+        sel = ss[ss["label"] == per].copy()
+        # GAF split into wholesale gas and the rest; if a GAF is below Henry Hub (summer credits), the grey part is
+        # the whole GAF so the bar still ends at the total
+        sel["hh_part"] = sel[["hh", "gaf"]].min(axis=1)
+        sel["above_hh"] = (sel["gaf"] - sel["hh"]).clip(lower=0)
+        sel = sel.sort_values("total")
+        is_fc = sel["src"].eq("forecast").any()
         fig = go.Figure()
-        f_ = g[g["source"] == "forecast"]
-        if len(f_):
-            fig.add_trace(go.Scatter(x=list(f_["month"]) + list(f_["month"][::-1]),
-                                     y=list(f_["gaf_hi90"]) + list(f_["gaf_lo90"][::-1]), fill="toself",
-                                     fillcolor=FC_BAND, line=dict(width=0, shape="hv"), mode="lines",
-                                     name="GAF 90% range", hoverinfo="skip"))
-        fig.add_trace(go.Bar(x=g["month"], y=g["ldaf_therm"], name="LDAF (held at today's value)",
-                             marker=dict(color=SERIES[1], opacity=0.55), yaxis="y"))
-        fig.add_trace(go.Scatter(x=g["month"], y=g["gaf_therm"], name="GAF (filed, then forecast)",
-                                 line=dict(color=SERIES[0], width=2.5, shape="hv")))
-        fig.add_trace(go.Scatter(x=g["month"], y=g["henry_hub_therm"], name="Henry Hub (NYMEX futures)",
-                                 line=dict(color=NEUTRAL, dash="dot", width=2)))
-        st.plotly_chart(style(fig, f"{pick_p}: GAF, LDAF and Henry Hub", "$/therm", 420), width="stretch")
-        if gf is not None:
-            gfit = gf.copy()
-            gfit["Company"] = gfit["company"].map(MA_SHORT).fillna(gfit["company"])
-            gfit = gfit.set_index("Company")[["b_hh", "a_peak", "a_offpeak", "r2", "holdout_mae", "seasons"]]
-            gfit.columns = ["GAF per $1 of Henry Hub", "Peak adder $/therm", "Off-peak adder $/therm", "R²",
-                            "Out-of-sample error $/therm", "Seasons fitted"]
-            with st.expander("How the GAF forecast is made, and how well it did"):
+        fig.add_trace(go.Bar(y=sel["name"], x=sel["hh_part"], orientation="h", name="Wholesale gas (Henry Hub)",
+                             marker=dict(color=NEUTRAL), customdata=sel["hh"],
+                             hovertemplate="%{y}: $%{x:.3f}/therm (Henry Hub $%{customdata:.3f})<extra>Wholesale gas</extra>"))
+        fig.add_trace(go.Bar(y=sel["name"], x=sel["above_hh"], orientation="h",
+                             name="Rest of GAF: pipeline, storage, New England premium, reconciliation",
+                             marker=dict(color=SERIES[0]),
+                             hovertemplate="%{y}: $%{x:+.3f}/therm<extra>GAF minus Henry Hub</extra>"))
+        fig.add_trace(go.Bar(y=sel["name"], x=sel["ldaf"], orientation="h", name="LDAF: distribution programs",
+                             marker=dict(color=SERIES[1]),
+                             hovertemplate="%{y}: $%{x:.3f}/therm<extra>LDAF</extra>"))
+        fig.add_trace(go.Scatter(
+            y=sel["name"], x=sel["total"], mode="markers+text", name="Total (GAF + LDAF)",
+            marker=dict(color=INK, size=9, symbol="line-ns-open", line=dict(width=2)),
+            text=[f"  ${t:.2f}" for t in sel["total"]], textposition="middle right",
+            textfont=dict(color=INK, size=12),
+            error_x=dict(type="data", symmetric=False, array=(sel["hi"] - sel["gaf"]).fillna(0),
+                         arrayminus=(sel["gaf"] - sel["lo"]).fillna(0), color=INK_2, thickness=1.2, width=5)
+            if is_fc else None,
+            hovertemplate="%{y}: $%{x:.3f}/therm<extra>Total</extra>"))
+        fig.update_layout(barmode="relative", hovermode="closest", bargap=0.35)
+        fig = style(fig, f"Residential heating price per therm, {per}", "", 70 + 46 * len(sel) + 90)
+        fig.update_xaxes(title="$/therm", showgrid=True, gridcolor=GRID, zeroline=True, zerolinecolor=INK_2,
+                         range=[0, float((sel["hi"].fillna(sel["gaf"]) + sel["ldaf"]).max()) * 1.18])
+        fig.update_yaxes(showgrid=False)
+        st.plotly_chart(fig, width="stretch")
+        st.caption(
+            "Each bar adds up to the per-therm charge a residential heating customer pays on top of base distribution "
+            "rates. Grey is the national wholesale price of the gas itself (Henry Hub, the season's NYMEX futures "
+            "average for forecast seasons); blue is everything else recovered through the GAF: interstate pipeline "
+            "and storage capacity, the New England price premium in winter, and reconciliation of past over- or "
+            "under-collection; orange is the LDAF (energy efficiency, pipe replacement and other programs, held at "
+            "today's value). Where a GAF is below Henry Hub (summer credits), grey shows the whole GAF and there is no "
+            "blue. " + ("For forecast seasons the whisker is the 90% range of the GAF forecast."
+                                  if is_fc else "Filed values from DPU."))
+
+        # this season vs. the next ones, one row per company
+        st.markdown("##### How each company's price moves over the next three seasons")
+        wide = ss.pivot_table(index="name", columns="label", values="total").reindex(columns=seasons["label"])
+        wide = wide.reindex(wide.iloc[:, 0].sort_values().index)
+        fig = go.Figure()
+        for nm_ in wide.index:
+            fig.add_trace(go.Scatter(x=wide.loc[nm_].values, y=[nm_] * wide.shape[1], mode="lines",
+                                     line=dict(color=GRID, width=3), showlegend=False, hoverinfo="skip"))
+        marks = [("circle", INK), ("circle-open", SERIES[0]), ("diamond", SERIES[1])]
+        for j, col_ in enumerate(wide.columns):
+            sym, colr = marks[j % len(marks)]
+            fig.add_trace(go.Scatter(x=wide[col_], y=wide.index, mode="markers", name=col_,
+                                     marker=dict(symbol=sym, size=12, color=colr, line=dict(width=2, color=colr)),
+                                     hovertemplate="%{y}: $%{x:.2f}/therm<extra>" + col_ + "</extra>"))
+        fig.update_layout(hovermode="closest")
+        fig = style(fig, "Total GAF + LDAF by season", "", 70 + 42 * len(wide) + 90)
+        fig.update_xaxes(title="$/therm", showgrid=True, gridcolor=GRID)
+        fig.update_yaxes(showgrid=False)
+        st.plotly_chart(fig, width="stretch")
+        first_lab, *rest = list(wide.columns)
+        if rest:
+            chg = (wide[rest[-1]] - wide[first_lab]).dropna()
+            st.caption(f"Summer prices drop because pipeline and storage costs are recovered mostly in winter. "
+                       f"From {first_lab.split(' (')[0]} to {rest[-1].split(' (')[0]}, the total changes by "
+                       f"{chg.min():+.2f} to {chg.max():+.2f} $/therm across companies, driven by the NYMEX futures "
+                       "for that winter.")
+
+        # forecast accuracy, against two simple benchmarks
+        if gf is not None and "holdout_mae_last_year" in gf:
+            st.markdown("##### How accurate is the GAF forecast?")
+            acc = gf.assign(name=gf["company"].map(MA_SHORT).fillna(gf["company"])).set_index("name")
+            acc = acc.sort_values("holdout_mae")
+            fig = go.Figure()
+            for nm_ in acc.index:
+                xs = acc.loc[nm_, ["holdout_mae", "holdout_mae_hh_spread", "holdout_mae_last_year"]].to_numpy() * 100
+                fig.add_trace(go.Scatter(x=[xs.min(), xs.max()], y=[nm_, nm_], mode="lines",
+                                         line=dict(color=GRID, width=3), showlegend=False, hoverinfo="skip"))
+            for col_, lab_, sym, colr in (("holdout_mae", "This model", "circle", SERIES[0]),
+                                          ("holdout_mae_hh_spread", "Henry Hub + usual spread", "diamond-open", INK_2),
+                                          ("holdout_mae_last_year", "Same season last year", "x-thin-open", SERIES[1])):
+                fig.add_trace(go.Scatter(x=acc[col_] * 100, y=acc.index, mode="markers", name=lab_,
+                                         marker=dict(symbol=sym, size=12 if sym != "circle" else 13, color=colr,
+                                                     line=dict(width=2, color=colr)),
+                                         hovertemplate="%{y}: %{x:.1f}¢/therm<extra>" + lab_ + "</extra>"))
+            fig.update_layout(hovermode="closest")
+            fig = style(fig, "Average miss on the last four seasons (smaller is better)", "", 70 + 40 * len(acc) + 90)
+            fig.update_xaxes(title="¢ per therm", showgrid=True, gridcolor=GRID, rangemode="tozero")
+            fig.update_yaxes(showgrid=False)
+            st.plotly_chart(fig, width="stretch")
+            beat_ly = int((acc["holdout_mae"] < acc["holdout_mae_last_year"]).sum())
+            beat_sp = int((acc["holdout_mae"] < acc["holdout_mae_hh_spread"]).sum())
+            m_, sp_, ly_ = (acc[c].mean() * 100 for c in ("holdout_mae", "holdout_mae_hh_spread", "holdout_mae_last_year"))
+            st.caption(
+                f"Tested on {acc['holdout_seasons'].iloc[0].replace('offpeak-', 'summer ').replace('peak-', 'winter ')}, "
+                f"with the model refit without them. Average miss: this model {m_:.1f}¢, Henry Hub + the company's usual "
+                f"seasonal spread {sp_:.1f}¢, same season last year {ly_:.1f}¢ "
+                f"(about {m_ / acc['holdout_avg_gaf'].mean():.0f}% of an average GAF). The model beats last year's GAF for "
+                f"{beat_ly} of {len(acc)} companies. It also beats the Henry Hub + spread rule for {beat_sp} of {len(acc)}, "
+                f"but by only {sp_ - m_:.1f}¢ on average, so it is about as good as a fixed seasonal markup over Henry "
+                "Hub. Most of the error is the winter 2025/26 GAF, which for most companies came in above the "
+                "forecast: winter New England premiums and reconciliations of past under-collection are not in the "
+                "model. Four seasons is a small test.")
+            gfit = acc[["b_hh", "a_peak", "a_offpeak", "r2", "seasons"]].copy()
+            gfit.columns = ["GAF per $1 of Henry Hub", "Peak adder $/therm", "Off-peak adder $/therm", "R² (in sample)",
+                            "Seasons fitted"]
+            with st.expander("How the GAF forecast is made"):
                 st.markdown(
                     "Months covered by a GAF the DPU has approved use the filed value (it stays in force to the end "
-                    "of its season unless revised). Later months come from a per-company regression of each "
+                    "of its season unless revised). Later seasons come from a per-company regression of each "
                     "season's average residential-heating GAF on that season's average Henry Hub price, with "
-                    "separate peak (Nov-Apr) and off-peak (May-Oct) adders for pipeline, storage and other fixed "
-                    "supply costs, fitted on seasons since 2015 and driven by today's NYMEX futures. The "
-                    "out-of-sample error refits the model without the last four seasons and forecasts them.")
+                    "separate peak (Nov-Apr) and off-peak (May-Oct) adders, fitted on seasons since 2015 and driven "
+                    "by today's NYMEX futures. The 90% range comes from the regression's residuals.")
                 st.dataframe(gfit.style.format({"GAF per $1 of Henry Hub": "{:.2f}", "Peak adder $/therm": "{:+.3f}",
-                                                "Off-peak adder $/therm": "{:+.3f}", "R²": "{:.2f}",
-                                                "Out-of-sample error $/therm": "{:.3f}"}), width="stretch")
-        st.caption("Residential heating rates, DPU filings. LDAF is held at the value in force today; the DPU usually "
-                   "resets it on November 1. Base distribution rates and customer charges (set in rate cases) are "
-                   "not included. Municipal utilities do not file GAFs with the DPU. Colonial Gas is National Grid's "
-                   "other Massachusetts division: it has its own GAF and LDAF, while EIA reports its volumes "
-                   "within Boston Gas.")
+                                                "Off-peak adder $/therm": "{:+.3f}", "R² (in sample)": "{:.2f}"}),
+                             width="stretch")
+        st.caption("Residential heating rates (R-3 and equivalents), DPU filings. Base distribution rates and customer "
+                   "charges (set in rate cases) are not included. Municipal utilities do not file GAFs with the DPU. "
+                   "Colonial Gas is National Grid's other Massachusetts division: it has its own GAF and LDAF, while "
+                   "EIA reports its volumes within Boston Gas.")
 
         # ---------------- (2) supply and demand by company ----------------
         st.markdown("### Supply and demand by company")
