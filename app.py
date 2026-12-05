@@ -140,6 +140,7 @@ def load(stamp: float):
         "ma_price_fc": opt("ma_company_price_forecast.csv", parse_dates=["month"]),
         "ma_gaf_fit": opt("ma_company_gaf_fit.csv"),
         "ma_sd": opt("ma_company_supply_demand.csv", parse_dates=["month"]),
+        "ma_metrics": opt("ma_company_metrics.csv"),
         # NYMEX futures (updated every weekday by .github/workflows/nymex-daily.yml)
         "nx_daily": opt("nymex_daily.csv", index_col=0, parse_dates=True),
         "vm1": opt("price_vs_market_h1.csv", index_col="challenger"),
@@ -414,6 +415,14 @@ tab_co, tab_ma, tab_ne, tab_d, tab_t, tab_p, tab_m = st.tabs(
     ["Gas companies", "MA companies outlook", "New England by state", "Massachusetts demand",
      "MA price per therm", "Henry Hub price", "Method"])
 
+MA_SHORT = {"National Grid – Boston Gas": "Boston Gas (National Grid)", "National Grid – Colonial Gas": "Colonial Gas (National Grid)", "Eversource – NSTAR Gas": "NSTAR Gas (Eversource)",
+            "Eversource Gas of MA": "Eversource Gas of MA", "Berkshire Gas": "Berkshire Gas",
+            "Liberty – Fall River/N. Attleboro": "Liberty (Fall River)", "Liberty – Blackstone": "Liberty (Blackstone)",
+            "Unitil – Fitchburg Gas": "Unitil (Fitchburg)", "Holyoke Gas & Electric (municipal)": "Holyoke G&E",
+            "Westfield Gas & Electric (municipal)": "Westfield G&E", "Middleborough Gas & Electric (municipal)": "Middleborough G&E",
+            "Wakefield Gas & Light (municipal)": "Wakefield G&L"}
+MA_COLORS = SERIES + ["#5b6b7f", "#a3a3a3", "#c9a227"]
+
 # ------------------------------------------------------------------ demand
 with tab_d:
     fc, dfd, sc = D["fc"], D["dfd"], D["scores"]
@@ -421,16 +430,60 @@ with tab_d:
     winter = fc[fc.index.month.isin([11, 12, 1, 2, 3])]
     naive = sc.at["Seasonal naive", "MAPE %"] if "Seasonal naive" in sc.index else np.nan
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Next-winter demand, normal weather", f"{winter['normal'].sum()/1000:,.0f} Bcf",
-              help="Sum of forecast Nov-Mar months within the 12-month horizon")
-    c2.metric("Cold-winter upside", f"{(winter['cold'].sum()/winter['normal'].sum()-1)*100:+.1f}%")
-    c3.metric(f"Backtest MAPE · {best}", f"{sc.at[best, 'MAPE %']:.1f}%",
-              f"{sc.at[best, 'MAPE %'] - naive:+.1f} pts vs naive", delta_color="inverse")
-    c4.metric("Weather sensitivity", f"{m['mmcf_per_hdd']:,.1f} MMcf/HDD")
+    mm, msd = D["ma_metrics"], D["ma_sd"]
+    co_opts = ["All Massachusetts"]
+    if mm is not None:
+        mm = mm.assign(name=mm["company"].map(MA_SHORT).fillna(mm["company"])).sort_values(
+            "winter_normal_mmcf", ascending=False)
+        co_opts += mm["name"].tolist()
+    view_co = st.selectbox("Gas company", co_opts, key="d_company",
+                           help="Show the headline numbers for one Massachusetts gas utility")
 
-    if D["do"] is not None:
-        st.plotly_chart(demand_outlook_chart(D["do"]), width="stretch")
+    c1, c2, c3, c4 = st.columns(4)
+    if view_co == "All Massachusetts":
+        c1.metric("Next-winter demand, normal weather", f"{winter['normal'].sum()/1000:,.0f} Bcf",
+                  help="Sum of forecast Nov-Mar months within the 12-month horizon")
+        c2.metric("Cold-winter upside", f"{(winter['cold'].sum()/winter['normal'].sum()-1)*100:+.1f}%")
+        c3.metric(f"Backtest MAPE · {best}", f"{sc.at[best, 'MAPE %']:.1f}%",
+                  f"{sc.at[best, 'MAPE %'] - naive:+.1f} pts vs naive", delta_color="inverse")
+        c4.metric("Weather sensitivity (MMcf per HDD)", f"{m['mmcf_per_hdd']:,.1f}")
+        if D["do"] is not None:
+            st.plotly_chart(demand_outlook_chart(D["do"]), width="stretch")
+    else:
+        r = mm[mm["name"] == view_co].iloc[0]
+        share = r["winter_normal_mmcf"] / mm["winter_normal_mmcf"].sum()
+        c1.metric("Next-winter demand, normal weather", f"{r['winter_normal_mmcf']/1000:,.1f} Bcf",
+                  f"{share:.1%} of Massachusetts", delta_color="off",
+                  help="Sum of forecast Nov-Mar months: the state forecast split by the company's share")
+        c2.metric("Cold-winter upside", f"{r['cold_upside_pct']:+.1f}%",
+                  f"{r['cold_upside_pct'] - (winter['cold'].sum()/winter['normal'].sum()-1)*100:+.1f} pts vs state",
+                  delta_color="off",
+                  help="The state's cold-minus-normal swing shared by weather sensitivity, so heating-heavy "
+                       "utilities swing more")
+        c3.metric(f"Backtest MAPE · {r['backtest_model']} × share", f"{r['backtest_mape_pct']:.1f}%",
+                  f"{r['vs_naive_pts']:+.1f} pts vs naive", delta_color="inverse",
+                  help=f"Annual, {r['backtest_years']}: the state model's December forecast for the next year "
+                       "x the company's prior 3-year share, vs. its actual EIA-176 deliveries")
+        c4.metric("Weather sensitivity (MMcf per HDD)", f"{r['mmcf_per_hdd']:,.2f}",
+                  f"{r['mmcf_per_hdd'] / m['mmcf_per_hdd']:.0%} of state", delta_color="off")
+        if msd is not None:
+            g = msd[msd["company"] == r["company"]].set_index("month")
+            fig = go.Figure()
+            if "lo90" in g:
+                fig.add_trace(go.Scatter(x=list(g.index) + list(g.index[::-1]),
+                                         y=list(g["hi90"] / 1000) + list(g["lo90"][::-1] / 1000),
+                                         fill="toself", fillcolor=FC_BAND, line=dict(width=0),
+                                         name="90% interval", hoverinfo="skip"))
+            for s_, dash in (("cold", "dash"), ("normal", "solid"), ("warm", "dash")):
+                fig.add_trace(go.Scatter(x=g.index, y=g[s_] / 1000, name=f"{s_.title()} weather",
+                                         line=dict(color=SCENARIO_COLORS[s_], dash=dash,
+                                                   width=2.5 if s_ == "normal" else 1.8)))
+            st.plotly_chart(style(fig, f"{view_co}: 12-month demand forecast", "Bcf per month", 440),
+                            width="stretch")
+        st.caption("Company figures: the Massachusetts forecast split by the company's share of state deliveries "
+                   "(EIA-176, latest three years); cold/warm swings and weather sensitivity shared by each "
+                   "company's own weather response (annual deliveries vs. HDD), so the companies add up to the "
+                   "state. The backtest scorecard and charts below are for Massachusetts as a whole.")
     st.caption(f"Actual data through {m['demand_data_through']} (EIA publishes about two months late), so the "
                "shaded forecast zone starts there. Dashed blue = forecast with normal weather; dotted = a cold or "
                "warm winter (90th/10th percentile monthly HDD over the last 15 years); the band is the likely "
@@ -470,7 +523,7 @@ with tab_d:
 # ------------------------------------------------------------------ Gas companies
 # Names used in the DPU GAF/LDAF files vs. the EIA company names
 TARIFF_NAME = {
-    "National Grid – Boston Gas": ["National Grid – Boston Gas", "National Grid – Colonial Gas"],
+    "National Grid – Boston Gas": ["National Grid – Boston Gas"],   # Colonial Gas has its own GAF/LDAF
     "Eversource – NSTAR Gas": ["NSTAR Gas (Eversource)"],
     "Eversource Gas of MA": ["Eversource Gas of MA (fmr. Bay State/Columbia)"],
     "Berkshire Gas": ["Berkshire Gas"],
@@ -483,6 +536,15 @@ STATE_COLOR = {s: SERIES[i] for i, s in enumerate(STATE_ORDER)}
 
 with tab_co:
     ca, sh, cf = D["co_annual"], D["co_shares"], D["co_fc"]
+    if cf is not None and D["ma_sd"] is not None:
+        # Massachusetts companies: cold/warm swings shared by weather sensitivity (src/ma_companies.py),
+        # the same numbers as the MA companies outlook and Massachusetts demand tabs
+        alt_ = D["ma_sd"].set_index(["company", "month"])[["cold", "warm"]]
+        k = pd.MultiIndex.from_frame(cf[["company", "month"]])
+        is_ma = (cf["state"] == "MA").to_numpy() & k.isin(alt_.index)
+        cf = cf.copy()
+        for c_ in ("cold", "warm"):
+            cf.loc[is_ma, c_] = alt_[c_].reindex(k[is_ma]).to_numpy()
     if ca is None:
         st.info("Company data appears after `python -m src.companies` and a pipeline run.")
     else:
@@ -678,13 +740,6 @@ with tab_co:
                            "therm** tab.")
 
 # ------------------------------------------------------------------ MA companies outlook
-MA_SHORT = {"National Grid – Boston Gas": "Boston Gas (National Grid)", "Eversource – NSTAR Gas": "NSTAR Gas (Eversource)",
-            "Eversource Gas of MA": "Eversource Gas of MA", "Berkshire Gas": "Berkshire Gas",
-            "Liberty – Fall River/N. Attleboro": "Liberty (Fall River)", "Liberty – Blackstone": "Liberty (Blackstone)",
-            "Unitil – Fitchburg Gas": "Unitil (Fitchburg)", "Holyoke Gas & Electric (municipal)": "Holyoke G&E",
-            "Westfield Gas & Electric (municipal)": "Westfield G&E", "Middleborough Gas & Electric (municipal)": "Middleborough G&E",
-            "Wakefield Gas & Light (municipal)": "Wakefield G&L"}
-MA_COLORS = SERIES + ["#5b6b7f", "#a3a3a3", "#c9a227"]
 
 with tab_ma:
     sd, pf, gf, ca = D["ma_sd"], D["ma_price_fc"], D["ma_gaf_fit"], D["co_annual"]
@@ -737,10 +792,13 @@ with tab_ma:
         st.markdown("### Price forecast by company: supply (GAF) + distribution adjustments (LDAF)")
         pf = pf.copy()
         pf["name"] = pf["company"].map(MA_SHORT).fillna(pf["company"])
+        p_order = [o for o in order if o in set(pf["name"])] + sorted(set(pf["name"]) - set(order))
+        for i_, n_ in enumerate(p for p in p_order if p not in col_of):
+            col_of[n_] = MA_COLORS[(len(order) + i_) % len(MA_COLORS)]
         part = st.radio("Price", ["GAF + LDAF ($/therm)", "GAF only (gas supply)"], horizontal=True, key="ma_price")
         ycol = "total_therm" if part.startswith("GAF +") else "gaf_therm"
         fig = go.Figure()
-        for n in [o for o in order if o in set(pf["name"])]:
+        for n in p_order:
             g = pf[pf["name"] == n]
             fig.add_trace(go.Scatter(x=g["month"], y=g[ycol], name=n, mode="lines+markers",
                                      line=dict(color=col_of[n], width=2, shape="hv"),
@@ -757,7 +815,7 @@ with tab_ma:
         st.plotly_chart(style(fig, f"Residential heating {'GAF + LDAF' if ycol == 'total_therm' else 'GAF'} by company, "
                                    "next 12 months", "$/therm", 460), width="stretch")
 
-        pick_p = st.selectbox("Company detail", [o for o in order if o in set(pf["name"])], key="ma_pick_p")
+        pick_p = st.selectbox("Company detail", p_order, key="ma_pick_p")
         g = pf[pf["name"] == pick_p]
         fig = go.Figure()
         f_ = g[g["source"] == "forecast"]
@@ -792,7 +850,9 @@ with tab_ma:
                                                 "Out-of-sample error $/therm": "{:.3f}"}), width="stretch")
         st.caption("Residential heating rates, DPU filings. LDAF is held at the value in force today; the DPU usually "
                    "resets it on November 1. Base distribution rates and customer charges (set in rate cases) are "
-                   "not included. Municipal utilities do not file GAFs with the DPU.")
+                   "not included. Municipal utilities do not file GAFs with the DPU. Colonial Gas is National Grid's "
+                   "other Massachusetts division: it has its own GAF and LDAF, while EIA reports its volumes "
+                   "within Boston Gas.")
 
         # ---------------- (2) supply and demand by company ----------------
         st.markdown("### Supply and demand by company")
