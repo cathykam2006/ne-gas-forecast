@@ -147,6 +147,7 @@ def load(stamp: float):
         "ma_sd": opt("ma_company_supply_demand.csv", parse_dates=["month"]),
         "ma_metrics": opt("ma_company_metrics.csv"),
         "ma_hc": opt("ma_heat_content.csv"),
+        "ma_fsp": opt("ma_fsp_check.csv"),
         # NYMEX futures (updated every weekday by .github/workflows/nymex-daily.yml)
         "nx_daily": opt("nymex_daily.csv", index_col=0, parse_dates=True),
         "vm1": opt("price_vs_market_h1.csv", index_col="challenger"),
@@ -854,6 +855,32 @@ with tab_ma:
         st.caption("The Massachusetts utility-load forecast (Massachusetts demand tab) split by each company's share "
                    "of state deliveries over its latest three EIA-176 years. Heating Season = November-March. " + UNITS_NOTE + " "
                    f"Forecast months start where EIA's monthly data ends ({sd['month'].min():%b %Y}).")
+
+        # ---------------- (1a') check against the companies' own Forecast and Supply Plans ----------------
+        fsp = D["ma_fsp"]
+        if fsp is not None:
+            st.markdown(f"##### Check against each company's Forecast and Supply Plan (DPU File Room), {HS}, Normal Year")
+            win_all = sd[sd["month"].dt.month.isin([11, 12, 1, 2, 3])].groupby("company")["normal"].sum() * 1000  # Dth
+            chk = fsp.copy()
+            chk["app"] = chk["company"].map(win_all)
+            chk["diff"] = chk["app"] / chk["fsp_heating_season_2026_27_dth"] - 1
+            chk["Company"] = chk["company"].map(MA_SHORT).fillna(chk["company"])
+            chk["Source"] = chk["docket"] + ", " + chk["table"] + " (filed " + chk["filed"].astype(str) + ")"
+            view = chk.set_index("Company")[["Source", "measure", "includes_capacity_exempt", "fsp_heating_season_2026_27_dth",
+                                             "app", "diff"]]
+            view.columns = ["F&SP source", "F&SP measure", "Incl. capacity-exempt", "F&SP (Dth)",
+                            "This app: customer deliveries (Dth)", "App vs. F&SP"]
+            st.dataframe(view.style.format({"F&SP (Dth)": "{:,.0f}", "This app: customer deliveries (Dth)": "{:,.0f}",
+                                            "App vs. F&SP": "{:+.1%}"}), width="stretch")
+            st.caption(
+                "The F&SPs report city-gate sendout or planning load for firm customers, including company use and "
+                "unaccounted-for gas; planning load also leaves out capacity-exempt transportation. This app's figures "
+                "are burner-tip customer deliveries from EIA-176, including all transportation customers and, where a "
+                "utility reports them there, interruptible/non-firm volumes, without losses. So a few percent either way "
+                "is definitional. Berkshire's large gap is not: about 46% of its EIA-176 deliveries are industrial, much "
+                "of it non-firm, which its F&SP excludes, and a flat industrial load also makes its true Heating Season "
+                "share smaller than the statewide shape used here. Forecasts were filed between 2023 and 2026, so they "
+                "rest on different base years. Unitil (Fitchburg) and the municipal utilities are not shown.")
 
         # ---------------- (1b) price forecast by company ----------------
         st.markdown("### Price forecast by company: what makes up the price per therm")

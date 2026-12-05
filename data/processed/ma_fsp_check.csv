@@ -1,0 +1,6 @@
+company,docket,filed,table,measure,includes_capacity_exempt,includes_company_use_losses,fsp_heating_season_2026_27_dth,fsp_annual_2026_27_dth,note
+National Grid – Boston Gas,D.P.U. 24-164,2024-11-01,"Exh. NG-3, Table G-5(B)",Total wholesale volumes excl. power plants (all divisions incl. Colonial),yes,yes,101765000,152579000,Reported in MDth; annual = heating + non-heating
+Eversource – NSTAR Gas,D.P.U. 26-94,2026-07-17,Table G-5,Total planning load incl. company use,no,yes,35061000,50428546,Reported in BBtu (heating) and MMBtu (annual)
+Eversource Gas of MA,D.P.U. 23-125,2023-11-01,Table G-5,Total planning load incl. company use and unaccounted-for gas,no,yes,35297000,48111401,Reported in BBtu (heating) and MMBtu (annual)
+Berkshire Gas,D.P.U. 24-180,2024,Table G-5,Total firm company sendout incl. company use and unaccounted-for gas,yes,yes,4725755,7636948,Reported in Dth; firm only (excludes interruptible)
+Liberty – Fall River/N. Attleboro,D.P.U. 24-154,2024,"Appendix 1, Table G-5",Total firm company sendout incl. company use and unaccounted-for gas,yes,yes,4433099,6646173,Reported in Dth; Blackstone division filed separately (168211 Dth heating season)
