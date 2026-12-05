@@ -586,8 +586,8 @@ def fsp_company_panel(seg, company, label, ctype):
 
 FSP_NOTE = ("Source: each company's latest Forecast and Supply Plan in the DPU File Room, forecast split-year "
             "2026/27 (Nov–Oct), Heating Season = Nov–Mar. Customer types and table numbers are as each company files "
-            "them; National Grid's tables cover Boston Gas including the Colonial division, and Liberty files "
-            "Fall River/North Attleboro and Blackstone separately. Bases differ: Eversource reports planning load "
+            "them; National Grid's tables cover Boston Gas including the Colonial division; Liberty's are for "
+            "Fall River/North Attleboro (its small Blackstone area reports annual figures only and is left out). Bases differ: Eversource reports planning load "
             "(capacity-exempt transportation left out), National Grid wholesale volumes with capacity-exempt shown "
             "separately (power plants left out), Berkshire and Liberty firm sendout with capacity-exempt load inside "
             "their C&I classes. Interruptible load is not included. Filings date from 2023 to 2026.")
