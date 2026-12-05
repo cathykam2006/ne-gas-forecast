@@ -4,7 +4,7 @@
 
 Forecasts **New England utility gas demand by state and company**, breaks down **Massachusetts gas prices per therm into GAF and LDAF** for every utility since 2008, and forecasts **Massachusetts monthly natural gas demand** 1–12 months ahead under normal, cold and warm weather, and the **Henry Hub spot price** 1 and 4 weeks ahead, using only public data. Built to the standards a utility or energy-trading team would expect: weather normalization, rolling-origin backtests, honest benchmarks, and explicit controls for look-ahead leakage.
 
-**App tabs:** Gas companies (map, treemap, leaderboard and deep dive for every New England utility) · MA companies outlook (12-month demand, price and supply forecast for each Massachusetts utility) · New England by state · Massachusetts demand · MA price per therm (GAF/LDAF) · Henry Hub price · Method
+**App tabs:** Gas companies (map, treemap, leaderboard and deep dive for every New England utility) · MA companies outlook (12-month demand, price and supply forecast for each Massachusetts utility, plus demand by customer type from each company's Forecast and Supply Plan, DPU Tables G-1 to G-5) · New England by state · Massachusetts demand · MA price per therm (GAF/LDAF) · Henry Hub price · Method
 
 **Live app:** [https://ne-gas-forecast-zmi45pfx6pdyncuxxazxcq.streamlit.app/](https://ne-gas-forecast-zmi45pfx6pdyncuxxazxcq.streamlit.app/) · **Dashboard site (Henry Hub, Massachusetts GAF):** [https://cathykam2006.github.io/ne-gas-forecast/](https://cathykam2006.github.io/ne-gas-forecast/) · **Author:** Cathy Kam
 

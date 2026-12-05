@@ -1,0 +1,40 @@
+company,division,docket,filed,source_table,customer_type,group,in_total,customers,normal_heating_dth,normal_nonheating_dth,design_heating_dth,reported_units,note
+National Grid – Boston Gas,Boston Gas incl. Colonial,D.P.U. 24-164,2024-11-01,"Exh. NG-3, Table G-1",Residential heating,Residential heating,1,830653.0,47854000,21987000,54788000,MDth,
+National Grid – Boston Gas,Boston Gas incl. Colonial,D.P.U. 24-164,2024-11-01,"Exh. NG-3, Table G-2",Residential non-heating,Residential non-heating,1,73134.0,532000,435000,580000,MDth,
+National Grid – Boston Gas,Boston Gas incl. Colonial,D.P.U. 24-164,2024-11-01,"Exh. NG-3, Table G-3(A)","Commercial, firm",Commercial & industrial,1,65327.0,26536000,11788000,30442000,MDth,
+National Grid – Boston Gas,Boston Gas incl. Colonial,D.P.U. 24-164,2024-11-01,"Exh. NG-3, Table G-3(B)","Industrial, firm",Commercial & industrial,1,15214.0,7290000,8460000,7573000,MDth,
+National Grid – Boston Gas,Boston Gas incl. Colonial,D.P.U. 24-164,2024-11-01,"Exh. NG-3, Table G-3(C)","G7, G17, company use, other customer choice",Other firm,1,36.0,1297000,1282000,1381000,MDth,
+National Grid – Boston Gas,Boston Gas incl. Colonial,D.P.U. 24-164,2024-11-01,"Exh. NG-3, Table G-4(D)",Capacity-exempt transportation (excl. power plants),Capacity-exempt transportation,1,706.0,9148000,8564000,9813000,MDth,
+National Grid – Boston Gas,Boston Gas incl. Colonial,D.P.U. 24-164,2024-11-01,"Exh. NG-3, Table G-4(C)",Unaccounted-for gas,Company use & unaccounted-for,1,,9108000,-1702000,13610000,MDth,
+National Grid – Boston Gas,Boston Gas incl. Colonial,D.P.U. 24-164,2024-11-01,"Exh. NG-3, Table G-5(B)","Total wholesale volumes, excl. power plants",Total,0,985070.0,101765000,50814000,118187000,MDth,
+Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-1,Residential with gas heating,Residential heating,1,274232.0,17234000,5717000,21187000,BBtu,
+Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-2,Residential without gas heating,Residential non-heating,1,15063.0,155000,94000,155000,BBtu,
+Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-3A,Low load factor sales (C&I),Commercial & industrial,1,20129.0,6790000,2113000,8348000,BBtu,
+Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-3B,High load factor sales (C&I),Commercial & industrial,1,3318.0,1503000,1356000,1847000,BBtu,
+Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-4A,Capacity-eligible transportation (planning load),Capacity-eligible transportation,1,,8346000,5629000,8345000,BBtu,Design implied: Table G-5 design less the other classes
+Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-4D,Company use & unaccounted-for gas,Company use & unaccounted-for,1,,1033000,459000,1270000,BBtu,
+Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-5,Total planning load,Total,0,,35061000,15368000,41152000,BBtu,Excludes capacity-exempt transportation
+Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-1,Residential with gas heating,Residential heating,1,296505.0,20284000,6130000,23762000,BBtu,
+Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-2,Residential without gas heating,Residential non-heating,1,14878.0,149000,101000,149000,BBtu,
+Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-3A,Low load factor sales (C&I),Commercial & industrial,1,23133.0,6138000,1557000,7190000,BBtu,
+Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-3B,High load factor sales (C&I),Commercial & industrial,1,4158.0,1415000,1283000,1657000,BBtu,
+Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-4A,Capacity-eligible transportation (planning load),Capacity-eligible transportation,1,,6545000,3352000,6546000,BBtu,Design implied: Table G-5 design less the other classes
+Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-4D,Company use & unaccounted-for gas,Company use & unaccounted-for,1,,765000,391000,897000,BBtu,
+Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-5,Total planning load,Total,0,,35297000,12814000,40201000,BBtu,Excludes capacity-exempt transportation
+Berkshire Gas,,D.P.U. 24-180,2024,Table G-1,Residential with gas heating,Residential heating,1,33606.0,2239977,897979,2541438,Dth,
+Berkshire Gas,,D.P.U. 24-180,2024,Table G-2,Residential without gas heating,Residential non-heating,1,2388.0,19970,19705,21148,Dth,
+Berkshire Gas,,D.P.U. 24-180,2024,Table G-3(LLF),Low load factor C&I,Commercial & industrial,1,4268.0,1926269,675302,2174033,Dth,Of which capacity-exempt (G-3(LLF)CE): 245623 heating / 95682 non-heating Dth
+Berkshire Gas,,D.P.U. 24-180,2024,Table G-3(HLF),High load factor C&I,Commercial & industrial,1,1013.0,816793,1025565,833519,Dth,Of which capacity-exempt (G-3(HLF)CE): 368910 heating / 538065 non-heating Dth
+Berkshire Gas,,D.P.U. 24-180,2024,Table G-4(C),Company use & unaccounted-for gas,Company use & unaccounted-for,1,,-277254,292642,-318171,Dth,Negative in the Heating Season as filed
+Berkshire Gas,,D.P.U. 24-180,2024,Table G-5,Total firm company sendout,Total,0,,4725755,2911192,5251967,Dth,Includes capacity-exempt (G-5CE: 604740 heating / 643552 non-heating Dth)
+Liberty – Fall River/N. Attleboro,Fall River/N. Attleboro,D.P.U. 24-154,2024,"App. 1, Table G-1",Residential with gas heating,Residential heating,1,53688.0,2942082,1330385,3224513,Dth,
+Liberty – Fall River/N. Attleboro,Fall River/N. Attleboro,D.P.U. 24-154,2024,"App. 1, Table G-2",Residential without gas heating,Residential non-heating,1,2617.0,21308,18876,22410,Dth,
+Liberty – Fall River/N. Attleboro,Fall River/N. Attleboro,D.P.U. 24-154,2024,"App. 1, Table G-3(LLF)",Low load factor C&I,Commercial & industrial,1,3529.0,947565,384075,1067661,Dth,Of which capacity-exempt (G-3(LLF)CE): 1013 heating / 621 non-heating Dth
+Liberty – Fall River/N. Attleboro,Fall River/N. Attleboro,D.P.U. 24-154,2024,"App. 1, Table G-3(HLF)",High load factor C&I,Commercial & industrial,1,755.0,397269,415603,454153,Dth,Of which capacity-exempt (G-3(HLF)CE): 92502 heating / 94070 non-heating Dth
+Liberty – Fall River/N. Attleboro,Fall River/N. Attleboro,D.P.U. 24-154,2024,"App. 1, Table G-4(C)",Company use & unaccounted-for gas,Company use & unaccounted-for,1,,124874,64135,138128,Dth,
+Liberty – Fall River/N. Attleboro,Fall River/N. Attleboro,D.P.U. 24-154,2024,"App. 1, Table G-5",Total firm company sendout,Total,0,,4433099,2213073,4906864,Dth,Includes capacity-exempt (G-5CE: 95861 heating / 97067 non-heating Dth)
+Liberty – Fall River/N. Attleboro,Blackstone,D.P.U. 24-154,2024,"App. 1, Table G-1 (Blackstone)",Residential with gas heating,Residential heating,1,1842.0,111075,35212,124781,Dth,
+Liberty – Fall River/N. Attleboro,Blackstone,D.P.U. 24-154,2024,"App. 1, Table G-2 (Blackstone)",Residential without gas heating,Residential non-heating,1,123.0,1463,1104,1559,Dth,
+Liberty – Fall River/N. Attleboro,Blackstone,D.P.U. 24-154,2024,"App. 1, Table G-3 (Blackstone)",Commercial and industrial,Commercial & industrial,1,207.0,51583,16656,56741,Dth,
+Liberty – Fall River/N. Attleboro,Blackstone,D.P.U. 24-154,2024,"App. 1, Table G-4(C) (Blackstone)",Company use & unaccounted-for gas,Company use & unaccounted-for,1,,4090,1323,4199,Dth,
+Liberty – Fall River/N. Attleboro,Blackstone,D.P.U. 24-154,2024,"App. 1, Table G-5 (Blackstone)",Total firm company sendout,Total,0,,168211,54294,187280,Dth,

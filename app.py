@@ -148,6 +148,7 @@ def load(stamp: float):
         "ma_metrics": opt("ma_company_metrics.csv"),
         "ma_hc": opt("ma_heat_content.csv"),
         "ma_fsp": opt("ma_fsp_check.csv"),
+        "ma_seg": opt("ma_fsp_segments.csv"),
         # NYMEX futures (updated every weekday by .github/workflows/nymex-daily.yml)
         "nx_daily": opt("nymex_daily.csv", index_col=0, parse_dates=True),
         "vm1": opt("price_vs_market_h1.csv", index_col="challenger"),
@@ -410,8 +411,8 @@ def _heating_season_label(fc_index) -> str:
 
 
 HS = _heating_season_label(D["fc"].index) if D is not None else "Heating Season (Nov–Mar)"
-UNITS_NOTE = ("Volumes in dekatherms, as in DPU filings: 1 Dth = 1 MMBtu = 10 therms; MDth = MDth, MMDth = "
-              "MMDth (1 MDth = 1 BBtu). Converted from EIA's cubic feet at each utility's own reported heat "
+UNITS_NOTE = ("Volumes in dekatherms, as in DPU filings: 1 Dth = 1 MMBtu = 10 therms; MDth = thousand Dth, MMDth = "
+              "million Dth (1 MDth = 1 BBtu). Converted from EIA's cubic feet at each utility's own reported heat "
               "content (EIA-176, about 1,030 Btu/cf in Massachusetts).")
 head_slot = st.empty()   # header band, filled once the data is loaded (below)
 
@@ -461,6 +462,137 @@ MA_SHORT = {"National Grid – Boston Gas": "Boston Gas (National Grid)", "Natio
             "Wakefield Gas & Light (municipal)": "Wakefield G&L"}
 MA_COLORS = SERIES + ["#5b6b7f", "#a3a3a3", "#c9a227"]
 
+# ---- customer types from each company's own Forecast and Supply Plan (DPU standard tables G-1 ... G-5) ----
+CTYPES = ["Residential heating", "Residential non-heating", "Commercial & industrial", "Other firm",
+          "Capacity-eligible transportation", "Capacity-exempt transportation", "Company use & unaccounted-for"]
+CTYPE_HELP = {
+    "Residential heating": "Residential customers who heat with gas (Table G-1)",
+    "Residential non-heating": "Residential customers using gas for cooking/water heating only (Table G-2)",
+    "Commercial & industrial": "Firm commercial and industrial customers: low/high load factor C&I (Tables G-3A/G-3B "
+                               "or G-3(LLF)/G-3(HLF)); National Grid files commercial and industrial (G-3(A)/(B))",
+    "Other firm": "National Grid Table G-3(C): G7, G17, company use and other customer choice",
+    "Capacity-eligible transportation": "Eversource Table G-4A: transportation customers the company plans "
+                                        "capacity for (capacity-assigned)",
+    "Capacity-exempt transportation": "National Grid Table G-4(D): transportation customers who buy their own "
+                                      "capacity. Berkshire and Liberty keep these inside their C&I classes; "
+                                      "Eversource's planning load leaves them out",
+    "Company use & unaccounted-for": "Gas the company uses itself and gas lost or unmeasured on the system",
+}
+CTYPE_ALL = "All customer types"
+
+
+def fsp_rows(seg, company=None, ctype=None):
+    """Customer-class rows (not totals) from the F&SP tables, optionally for one company and one type."""
+    r = seg[seg["in_total"] == 1]
+    if company is not None:
+        r = r[r["company"] == company]
+    if ctype not in (None, CTYPE_ALL):
+        r = r[r["group"] == ctype]
+    return r
+
+
+def fsp_class_table(rows):
+    """Filed classes as a display table, volumes in MDth (thousand Dth), as in the DPU tables."""
+    t = rows.copy()
+    t["Use per customer (Dth/yr)"] = ((t["normal_heating_dth"] + t["normal_nonheating_dth"]) / t["customers"]).where(
+        t["customers"] > 0)
+    t["Source"] = t["docket"] + ", " + t["source_table"]
+    t["Customer type (as filed)"] = t["customer_type"] + t["division"].fillna("").map(
+        lambda d: f" — {d}" if d == "Blackstone" else "")
+    out = pd.DataFrame({
+        "Customer type (as filed)": t["Customer type (as filed)"],
+        "Source": t["Source"],
+        "Customers": t["customers"],
+        "Heating Season, Normal Year (MDth)": t["normal_heating_dth"] / 1000,
+        "Non-Heating Season, Normal Year (MDth)": t["normal_nonheating_dth"] / 1000,
+        "Heating Season, Design Year (MDth)": t["design_heating_dth"] / 1000,
+        "Use per customer (Dth/yr)": t["Use per customer (Dth/yr)"],
+    })
+    if "company" in t and t["company"].nunique() > 1:
+        out.insert(0, "Company", t["company"].map(MA_SHORT).fillna(t["company"]))
+    return out
+
+
+FSP_FMT = {"Customers": "{:,.0f}", "Heating Season, Normal Year (MDth)": "{:,.1f}",
+           "Non-Heating Season, Normal Year (MDth)": "{:,.1f}", "Heating Season, Design Year (MDth)": "{:,.1f}",
+           "Use per customer (Dth/yr)": "{:,.1f}"}
+def fsp_mix_chart(rows, title, by="company"):
+    """Horizontal stacked bars of Heating Season, Normal Year (MDth) by customer type."""
+    fig = go.Figure()
+    rows = rows.assign(name=rows["company"].map(MA_SHORT).fillna(rows["company"]))
+    if by == "company":
+        g = rows.groupby(["name", "group"])["normal_heating_dth"].sum().unstack(fill_value=0) / 1000
+        g = g.loc[g.sum(axis=1).sort_values().index]
+        for i, t_ in enumerate([t_ for t_ in CTYPES if t_ in g.columns]):
+            fig.add_trace(go.Bar(y=g.index, x=g[t_], orientation="h", name=t_,
+                                 marker=dict(color=MA_COLORS[CTYPES.index(t_) % len(MA_COLORS)]),
+                                 hovertemplate="%{y}: %{x:,.1f} MDth<extra>" + t_ + "</extra>"))
+        fig.update_layout(barmode="relative", legend=dict(orientation="h", y=-0.15))
+        h = 140 + 46 * len(g)
+    else:   # one company: each filed class, Normal vs. Design Year
+        t = fsp_class_table(rows).iloc[::-1]
+        lab = t["Customer type (as filed)"]
+        fig.add_trace(go.Bar(y=lab, x=t["Heating Season, Normal Year (MDth)"], orientation="h", name="Normal Year",
+                             marker=dict(color=SERIES[0]), hovertemplate="%{y}: %{x:,.1f} MDth<extra>Normal Year</extra>"))
+        fig.add_trace(go.Bar(y=lab, x=t["Heating Season, Design Year (MDth)"], orientation="h", name="Design Year",
+                             marker=dict(color=SERIES[1]), hovertemplate="%{y}: %{x:,.1f} MDth<extra>Design Year</extra>"))
+        fig.update_layout(barmode="group", legend=dict(orientation="h", y=-0.15))
+        h = 160 + 52 * len(t)
+    fig.update_xaxes(title="MDth, Heating Season (Nov–Mar)")
+    return style(fig, title, "", h)
+
+
+def _mdth(v):
+    return f"{v / 1000:,.0f} MDth" if abs(v) >= 1e6 else f"{v / 1000:,.1f} MDth"
+
+
+def fsp_company_panel(seg, company, label, ctype):
+    """Customer-type breakdown for one company from its F&SP."""
+    allr = fsp_rows(seg, company)
+    if allr.empty:
+        st.info(f"{label}: no Forecast and Supply Plan customer-class tables are loaded for this utility, so it "
+                "has no customer-type breakdown here.")
+        return
+    tot = seg[(seg["company"] == company) & (seg["in_total"] == 0)]
+    tot_hs = tot["normal_heating_dth"].sum()
+    src = f"{tot['docket'].iloc[0]} (filed {tot['filed'].iloc[0]})"
+    if ctype == CTYPE_ALL:
+        st.markdown(f"##### {label}: Heating Season 2026/27 (Nov–Mar) demand by customer type, from its "
+                    f"Forecast and Supply Plan ({src})")
+        st.plotly_chart(fsp_mix_chart(allr, f"{label}: Heating Season by customer type", by="class"),
+                        width="stretch")
+        rows = allr
+    else:
+        rows = fsp_rows(seg, company, ctype)
+        st.markdown(f"##### {label}: {ctype}, from its Forecast and Supply Plan ({src})")
+        k1, k2, k3, k4 = st.columns(4)
+        hs, dz = rows["normal_heating_dth"].sum(), rows["design_heating_dth"].sum()
+        k1.metric("Heating Season 2026/27, Normal Year", _mdth(hs),
+                  f"{hs / tot_hs:.1%} of company total", delta_color="off")
+        k2.metric("Heating Season 2026/27, Design Year", _mdth(dz),
+                  f"{dz / hs - 1:+.1%} vs. Normal Year" if hs > 0 else None, delta_color="off")
+        k3.metric("Non-Heating Season 2026/27, Normal Year",
+                  _mdth(rows['normal_nonheating_dth'].sum()))
+        cu = rows["customers"].sum(min_count=1)
+        k4.metric("Customers (average, 2026/27)", f"{cu:,.0f}" if pd.notna(cu) else "not reported",
+                  help="Average number of customers in the forecast year; the tables give no count for "
+                       "transportation planning load or company use and unaccounted-for gas")
+        st.caption(CTYPE_HELP.get(ctype, ""))
+    tb = fsp_class_table(rows)
+    st.dataframe(tb.style.format(FSP_FMT, na_rep="–"), width="stretch", hide_index=True)
+    notes = [n_ for n_ in rows["note"].dropna().unique() if n_]
+    st.caption(" ".join(f"{n_}." for n_ in notes) + " " + FSP_NOTE)
+
+
+FSP_NOTE = ("Source: each company's latest Forecast and Supply Plan in the DPU File Room, forecast split-year "
+            "2026/27 (Nov–Oct), Heating Season = Nov–Mar. Customer types and table numbers are as each company files "
+            "them; National Grid's tables cover Boston Gas including the Colonial division, and Liberty files "
+            "Fall River/North Attleboro and Blackstone separately. Bases differ: Eversource reports planning load "
+            "(capacity-exempt transportation left out), National Grid wholesale volumes with capacity-exempt shown "
+            "separately (power plants left out), Berkshire and Liberty firm sendout with capacity-exempt load inside "
+            "their C&I classes. Interruptible load is not included. Filings date from 2023 to 2026.")
+
+
 # ------------------------------------------------------------------ demand
 with tab_d:
     fc, dfd, sc = D["fc"], D["dfd"], D["scores"]
@@ -476,8 +608,30 @@ with tab_d:
         mm = mm.assign(name=mm["company"].map(MA_SHORT).fillna(mm["company"])).sort_values(
             "winter_normal_mmcf", ascending=False)
         co_opts += mm["name"].tolist()
-    view_co = st.selectbox("Gas company", co_opts, key="d_company",
-                           help="Show the headline numbers for one Massachusetts gas utility")
+    seg = D["ma_seg"]
+    s1_, s2_ = st.columns(2)
+    view_co = s1_.selectbox("Gas company", co_opts, key="d_company",
+                            help="Show the headline numbers for one Massachusetts gas utility")
+    if seg is not None:
+        _key_of = {MA_SHORT.get(c_, c_): c_ for c_ in seg["company"].unique()}
+        _types = (CTYPES if view_co == "All Massachusetts" else
+                  [t_ for t_ in CTYPES if t_ in set(fsp_rows(seg, _key_of.get(view_co, "?"))["group"])])
+        view_ct = s2_.selectbox("Customer type", [CTYPE_ALL] + _types, key="d_ctype",
+                                help="Customer classes from the companies' own Forecast and Supply Plans "
+                                     "(DPU Tables G-1 to G-5), not EIA's broad sectors")
+    else:
+        view_ct = CTYPE_ALL
+    if seg is not None and view_ct != CTYPE_ALL:
+        if view_co != "All Massachusetts":
+            fsp_company_panel(seg, _key_of.get(view_co, view_co), view_co, view_ct)
+        else:
+            st.markdown(f"##### {view_ct} by company, Heating Season 2026/27 (Nov–Mar), from the Forecast and Supply Plans")
+            rows = fsp_rows(seg, None, view_ct)
+            st.plotly_chart(fsp_mix_chart(rows, f"{view_ct}: Heating Season, Normal Year, by company"), width="stretch")
+            st.dataframe(fsp_class_table(rows).style.format(FSP_FMT, na_rep="–"), width="stretch", hide_index=True)
+            st.caption(CTYPE_HELP.get(view_ct, "") + ". " + FSP_NOTE + " Figures are not added across companies "
+                       "because the filings use different bases and years.")
+        st.markdown(f"##### {view_co}: all customer types, this app's 12-month forecast (EIA-176 basis)")
 
     c1, c2, c3, c4 = st.columns(4)
     if view_co == "All Massachusetts":
@@ -527,6 +681,8 @@ with tab_d:
                    "(EIA-176, latest three years); cold/warm swings and weather sensitivity shared by each "
                    "company's own weather response (annual deliveries vs. HDD), so the companies add up to the "
                    "state. The backtest scorecard and charts below are for Massachusetts as a whole.")
+    if seg is not None and view_co != "All Massachusetts" and view_ct == CTYPE_ALL:
+        fsp_company_panel(seg, _key_of.get(view_co, view_co), view_co, view_ct)
     st.caption(UNITS_NOTE)
     st.caption(f"Actual data through {m['demand_data_through']} (EIA publishes about two months late), so the "
                "shaded forecast zone starts there. Dashed blue = forecast with normal weather; dotted = a cold or "
@@ -881,6 +1037,22 @@ with tab_ma:
                 "of it non-firm, which its F&SP excludes, and a flat industrial load also makes its true Heating Season "
                 "share smaller than the statewide shape used here. Forecasts were filed between 2023 and 2026, so they "
                 "rest on different base years. Unitil (Fitchburg) and the municipal utilities are not shown.")
+
+        # ---------------- (1a'') demand by customer type, from the F&SPs ----------------
+        seg = D["ma_seg"]
+        if seg is not None:
+            st.markdown("### Demand by customer type: the companies' Forecast and Supply Plans")
+            ct = st.selectbox("Customer type", [CTYPE_ALL] + CTYPES, key="ma_ctype",
+                              help="Customer classes as the companies file them in DPU Tables G-1 to G-5")
+            rows = fsp_rows(seg, None, ct)
+            st.plotly_chart(fsp_mix_chart(rows, f"{ct}: Heating Season 2026/27 (Nov–Mar), Normal Year, by company"),
+                            width="stretch")
+            with st.expander("Filed figures by company and customer type"):
+                st.dataframe(fsp_class_table(rows).style.format(FSP_FMT, na_rep="–"), width="stretch",
+                             hide_index=True)
+            st.caption((CTYPE_HELP[ct] + ". " if ct in CTYPE_HELP else "") + FSP_NOTE + " Berkshire's negative "
+                       "Heating Season company use and unaccounted-for gas is as filed. Unitil (Fitchburg) and the "
+                       "municipal utilities are not shown.")
 
         # ---------------- (1b) price forecast by company ----------------
         st.markdown("### Price forecast by company: what makes up the price per therm")
