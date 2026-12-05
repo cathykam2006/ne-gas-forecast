@@ -59,7 +59,12 @@ st.markdown(f"""<style>
 [data-testid="stTabs"] [role="tab"] {{ min-height: 50px; padding: 0 14px; }}
 [data-testid="stTabs"] [role="tab"] p {{ font-size: 15.5px; font-weight: 600; color: {UI_MUTE}; }}
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] p {{ color: #0b0b0b; }}
-[data-testid="stTabs"] [data-baseweb="tab-highlight"] {{ height: 3px; border-radius: 3px 3px 0 0; }}
+/* tabs wrap onto a second row instead of scrolling out of view; the selected tab draws its own underline */
+[data-testid="stTabs"] [role="tablist"], [data-testid="stTabs"] [role="tablist"] > div {{ flex-wrap: wrap; overflow: visible !important; }}
+[data-testid="stTabs"] [role="tab"] {{ flex: 0 0 auto; box-shadow: inset 0 -3px 0 transparent; }}
+[data-testid="stTabs"] [role="tab"] p {{ white-space: nowrap; }}
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] {{ box-shadow: inset 0 -3px 0 #2a78d6; }}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"] {{ display: none !important; }}
 
 /* headline figures as cards */
 [data-testid="stMain"] [data-testid="stMetric"] {{ background: #fff; border: 1px solid {UI_LINE}; border-radius: 14px; padding: 14px 16px 12px; height: 100%; }}
@@ -141,6 +146,7 @@ def load(stamp: float):
         "ma_gaf_fit": opt("ma_company_gaf_fit.csv"),
         "ma_sd": opt("ma_company_supply_demand.csv", parse_dates=["month"]),
         "ma_metrics": opt("ma_company_metrics.csv"),
+        "ma_hc": opt("ma_heat_content.csv"),
         # NYMEX futures (updated every weekday by .github/workflows/nymex-daily.yml)
         "nx_daily": opt("nymex_daily.csv", index_col=0, parse_dates=True),
         "vm1": opt("price_vs_market_h1.csv", index_col="challenger"),
@@ -227,20 +233,21 @@ def add_events(fig, start):
                                font=dict(size=10, color=INK_2))
 
 
-def scenario_chart(hist: pd.Series, fc: pd.DataFrame, title: str):
+def scenario_chart(hist: pd.Series, fc: pd.DataFrame, title: str, k: float = 1e-3, unit: str = "Bcf"):
+    """hist and fc in MMcf; k converts MMcf to the display unit (1e-3 = Bcf, Btu/cf x 1e-6 = MMDth)."""
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=hist.index, y=hist / 1000, name="Actual",
+    fig.add_trace(go.Scatter(x=hist.index, y=hist * k, name="Actual",
                              line=dict(color=NEUTRAL, width=2)))
     if "lo90" in fc:
         fig.add_trace(go.Scatter(x=list(fc.index) + list(fc.index[::-1]),
-                                 y=list(fc["hi90"] / 1000) + list(fc["lo90"][::-1] / 1000),
+                                 y=list(fc["hi90"] * k) + list(fc["lo90"][::-1] * k),
                                  fill="toself", fillcolor="rgba(42,120,214,0.15)",
                                  line=dict(width=0), name="90% interval", hoverinfo="skip"))
     for s_, dash in (("cold", "dash"), ("normal", "solid"), ("warm", "dash")):
-        fig.add_trace(go.Scatter(x=fc.index, y=fc[s_] / 1000, name=f"{s_.title()} weather",
+        fig.add_trace(go.Scatter(x=fc.index, y=fc[s_] * k, name=f"{s_.title()} weather",
                                  line=dict(color=SCENARIO_COLORS[s_], width=2.5 if s_ == "normal" else 1.8,
                                            dash=dash)))
-    return style(fig, title, "Bcf per month")
+    return style(fig, title, f"{unit} per month")
 
 
 WINTER_M = [11, 12, 1, 2, 3]
@@ -334,13 +341,14 @@ def price_outlook_chart(po: dict, months_ahead: int):
     return fig
 
 
-def demand_outlook_chart(do: dict):
-    hist, fc, last = do["history"], do["forecast"], do["last_actual"]
+def demand_outlook_chart(do: dict, k: float = 1.0, unit: str = "Bcf"):
+    """k converts Bcf to the display unit (Btu per cf / 1000 for MMDth)."""
+    hist, fc, last = do["history"] * k, do["forecast"] * k, do["last_actual"]
     end = fc.index[-1] + pd.DateOffset(days=20)
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=hist.index, y=hist, name="Actual", line=dict(color=INK, width=2),
                              mode="lines+markers", marker=dict(size=4),
-                             hovertemplate="%{x|%b %Y}: %{y:.1f} Bcf<extra>Actual</extra>"))
+                             hovertemplate="%{x|%b %Y}: %{y:.1f} " + unit + "<extra>Actual</extra>"))
     if "lo90" in fc:
         fig.add_trace(go.Scatter(x=list(fc.index) + list(fc.index[::-1]), y=list(fc["hi90"]) + list(fc["lo90"][::-1]),
                                  fill="toself", fillcolor=FC_BAND, line=dict(width=0), hoverinfo="skip", mode="lines",
@@ -348,33 +356,62 @@ def demand_outlook_chart(do: dict):
     for s_ in ("cold", "warm"):
         fig.add_trace(go.Scatter(x=fc.index, y=fc[s_], name=f"{s_.title()} weather", mode="lines",
                                  line=dict(color=SCENARIO_COLORS[s_], width=1.6, dash="dot"),
-                                 hovertemplate="%{x|%b %Y}: %{y:.1f} Bcf<extra>" + s_.title() + " weather</extra>"))
+                                 hovertemplate="%{x|%b %Y}: %{y:.1f} " + unit + "<extra>" + s_.title() + " weather</extra>"))
     # the normal-weather forecast continues from the latest actual so the hand-off is visible
     x = [last] + list(fc.index); y = [hist.iloc[-1]] + list(fc["normal"])
     fig.add_trace(go.Scatter(x=x, y=y, name="Forecast, normal weather", mode="lines+markers",
                              line=dict(color=SERIES[0], width=3.2, dash="dash"),
                              marker=dict(size=[0] + [8] * len(fc), color=SURFACE, line=dict(color=SERIES[0], width=2)),
-                             hovertemplate="%{x|%b %Y}: %{y:.1f} Bcf<extra>Forecast, normal weather</extra>"))
+                             hovertemplate="%{x|%b %Y}: %{y:.1f} " + unit + "<extra>Forecast, normal weather</extra>"))
     forecast_zone(fig, last, end, f"Latest actual · {last:%b %Y}")
     this_month = pd.Timestamp.today().normalize().replace(day=1)
     if this_month in fc.index:
         v = fc.at[this_month, "normal"]
         fig.add_trace(go.Scatter(x=[this_month], y=[v], mode="markers", showlegend=False, hoverinfo="skip",
                                  marker=dict(size=18, color="rgba(0,0,0,0)", line=dict(color=SERIES[0], width=2))))
-        fig.add_annotation(x=this_month, y=v, text=f"<b>This month ({this_month:%b}): {v:.1f} Bcf</b>",
+        fig.add_annotation(x=this_month, y=v, text=f"<b>This month ({this_month:%b}): {v:.1f} {unit}</b>",
                            showarrow=True, arrowhead=0, ax=-70, ay=-40, font=dict(size=11, color=SERIES[0]),
                            arrowcolor=SERIES[0], bgcolor=SURFACE)
     peak = fc["normal"].idxmax()
-    fig.add_annotation(x=peak, y=fc.at[peak, "normal"], text=f"Peak {peak:%b}: {fc.at[peak, 'normal']:.1f} Bcf",
+    fig.add_annotation(x=peak, y=fc.at[peak, "normal"], text=f"Peak {peak:%b}: {fc.at[peak, 'normal']:.1f} {unit}",
                        showarrow=True, arrowhead=0, ax=50, ay=-28, font=dict(size=11, color=INK_2), arrowcolor=INK_2,
                        bgcolor=SURFACE)
-    fig = style(fig, f"Massachusetts utility gas demand: recent and next 12 months · {do['model']}", "Bcf per month", 460)
+    fig = style(fig, f"Massachusetts utility gas demand: recent and next 12 months · {do['model']}", f"{unit} per month", 460)
     fig.update_xaxes(range=[hist.index[0] - pd.DateOffset(days=15), end], dtick="M3", tickformat="%b<br>%Y")
     fig.update_layout(margin=dict(t=80))
     return fig
 
 
 D = load(data_stamp())
+
+
+def _heat_contents(ca: pd.DataFrame | None, years: int = 3) -> tuple[dict, dict]:
+    """Btu per cf by (state, company) and by state, volume-weighted over the latest EIA-176 years.
+    Volumes convert to dekatherms as MMcf x Btu/cf = Dth (1 Dth = 1 MMBtu = 10 therms)."""
+    if ca is None:
+        return {}, {}
+    c = ca[ca["heat_content_btu_cf"].between(950, 1150)]
+    c = c[c["year"] > c["year"].max() - years].assign(w=lambda x: x["ldc_volume_mcf"].fillna(0) + 1)
+    wavg = lambda d: float(np.average(d["heat_content_btu_cf"], weights=d["w"]))
+    co = c.groupby(["state", "company"]).apply(wavg, include_groups=False).to_dict()
+    st_ = c.groupby("state").apply(wavg, include_groups=False).to_dict()
+    return co, st_
+
+
+HC_CO, HC_ST = _heat_contents(D["co_annual"]) if D is not None else ({}, {})
+
+
+def _heating_season_label(fc_index) -> str:
+    """'Heating Season 2026/27 (Nov–Mar)' for the first November in the forecast horizon (DPU split-year style)."""
+    nov = [d for d in pd.DatetimeIndex(fc_index) if d.month == 11]
+    y = nov[0].year if nov else pd.DatetimeIndex(fc_index)[0].year
+    return f"Heating Season {y}/{str(y + 1)[-2:]} (Nov–Mar)"
+
+
+HS = _heating_season_label(D["fc"].index) if D is not None else "Heating Season (Nov–Mar)"
+UNITS_NOTE = ("Volumes in dekatherms, as in DPU filings: 1 Dth = 1 MMBtu = 10 therms; MDth = MDth, MMDth = "
+              "MMDth (1 MDth = 1 BBtu). Converted from EIA's cubic feet at each utility's own reported heat "
+              "content (EIA-176, about 1,030 Btu/cf in Massachusetts).")
 head_slot = st.empty()   # header band, filled once the data is loaded (below)
 
 if D is None:
@@ -431,6 +468,8 @@ with tab_d:
     naive = sc.at["Seasonal naive", "MAPE %"] if "Seasonal naive" in sc.index else np.nan
 
     mm, msd = D["ma_metrics"], D["ma_sd"]
+    HC = dict(zip(D["ma_hc"]["company"], D["ma_hc"]["btu_per_cf"])) if D["ma_hc"] is not None else {}
+    hc_ma = HC.get("MA", 1030.0)               # Btu per cf; 1 MMcf x Btu/cf = Dth
     co_opts = ["All Massachusetts"]
     if mm is not None:
         mm = mm.assign(name=mm["company"].map(MA_SHORT).fillna(mm["company"])).sort_values(
@@ -441,21 +480,24 @@ with tab_d:
 
     c1, c2, c3, c4 = st.columns(4)
     if view_co == "All Massachusetts":
-        c1.metric("Next-winter demand, normal weather", f"{winter['normal'].sum()/1000:,.0f} Bcf",
-                  help="Sum of forecast Nov-Mar months within the 12-month horizon")
-        c2.metric("Cold-winter upside", f"{(winter['cold'].sum()/winter['normal'].sum()-1)*100:+.1f}%")
+        c1.metric(f"{HS}, Normal Year", f"{winter['normal'].sum() * hc_ma / 1e6:,.1f} MMDth",
+                  help="Sum of forecast Nov-Mar months within the 12-month horizon, converted at the Massachusetts "
+                       f"utilities' reported heat content ({hc_ma:,.0f} Btu/cf, EIA-176)")
+        c2.metric("Cold Year increase (90th pct. HDD)", f"{(winter['cold'].sum()/winter['normal'].sum()-1)*100:+.1f}%")
         c3.metric(f"Backtest MAPE · {best}", f"{sc.at[best, 'MAPE %']:.1f}%",
                   f"{sc.at[best, 'MAPE %'] - naive:+.1f} pts vs naive", delta_color="inverse")
-        c4.metric("Weather sensitivity (MMcf per HDD)", f"{m['mmcf_per_hdd']:,.1f}")
+        c4.metric("Weather sensitivity (Dth per HDD)", f"{m['mmcf_per_hdd'] * hc_ma:,.0f}")
         if D["do"] is not None:
-            st.plotly_chart(demand_outlook_chart(D["do"]), width="stretch")
+            st.plotly_chart(demand_outlook_chart(D["do"], hc_ma / 1000, "MMDth"), width="stretch")
     else:
         r = mm[mm["name"] == view_co].iloc[0]
+        hc = HC.get(r["company"], hc_ma)
         share = r["winter_normal_mmcf"] / mm["winter_normal_mmcf"].sum()
-        c1.metric("Next-winter demand, normal weather", f"{r['winter_normal_mmcf']/1000:,.1f} Bcf",
+        c1.metric(f"{HS}, Normal Year", f"{r['winter_normal_mmcf'] * hc / 1e6:,.1f} MMDth",
                   f"{share:.1%} of Massachusetts", delta_color="off",
-                  help="Sum of forecast Nov-Mar months: the state forecast split by the company's share")
-        c2.metric("Cold-winter upside", f"{r['cold_upside_pct']:+.1f}%",
+                  help="Sum of forecast Nov-Mar months: the state forecast split by the company's share, converted "
+                       f"at the company's reported heat content ({hc:,.0f} Btu/cf, EIA-176)")
+        c2.metric("Cold Year increase (90th pct. HDD)", f"{r['cold_upside_pct']:+.1f}%",
                   f"{r['cold_upside_pct'] - (winter['cold'].sum()/winter['normal'].sum()-1)*100:+.1f} pts vs state",
                   delta_color="off",
                   help="The state's cold-minus-normal swing shared by weather sensitivity, so heating-heavy "
@@ -464,29 +506,30 @@ with tab_d:
                   f"{r['vs_naive_pts']:+.1f} pts vs naive", delta_color="inverse",
                   help=f"Annual, {r['backtest_years']}: the state model's December forecast for the next year "
                        "x the company's prior 3-year share, vs. its actual EIA-176 deliveries")
-        c4.metric("Weather sensitivity (MMcf per HDD)", f"{r['mmcf_per_hdd']:,.2f}",
+        c4.metric("Weather sensitivity (Dth per HDD)", f"{r['mmcf_per_hdd'] * hc:,.0f}",
                   f"{r['mmcf_per_hdd'] / m['mmcf_per_hdd']:.0%} of state", delta_color="off")
         if msd is not None:
             g = msd[msd["company"] == r["company"]].set_index("month")
             fig = go.Figure()
             if "lo90" in g:
                 fig.add_trace(go.Scatter(x=list(g.index) + list(g.index[::-1]),
-                                         y=list(g["hi90"] / 1000) + list(g["lo90"][::-1] / 1000),
+                                         y=list(g["hi90"] * hc / 1e6) + list(g["lo90"][::-1] * hc / 1e6),
                                          fill="toself", fillcolor=FC_BAND, line=dict(width=0),
                                          name="90% interval", hoverinfo="skip"))
             for s_, dash in (("cold", "dash"), ("normal", "solid"), ("warm", "dash")):
-                fig.add_trace(go.Scatter(x=g.index, y=g[s_] / 1000, name=f"{s_.title()} weather",
+                fig.add_trace(go.Scatter(x=g.index, y=g[s_] * hc / 1e6, name=f"{s_.title()} weather",
                                          line=dict(color=SCENARIO_COLORS[s_], dash=dash,
                                                    width=2.5 if s_ == "normal" else 1.8)))
-            st.plotly_chart(style(fig, f"{view_co}: 12-month demand forecast", "Bcf per month", 440),
+            st.plotly_chart(style(fig, f"{view_co}: 12-month demand forecast", "MMDth per month", 440),
                             width="stretch")
         st.caption("Company figures: the Massachusetts forecast split by the company's share of state deliveries "
                    "(EIA-176, latest three years); cold/warm swings and weather sensitivity shared by each "
                    "company's own weather response (annual deliveries vs. HDD), so the companies add up to the "
                    "state. The backtest scorecard and charts below are for Massachusetts as a whole.")
+    st.caption(UNITS_NOTE)
     st.caption(f"Actual data through {m['demand_data_through']} (EIA publishes about two months late), so the "
                "shaded forecast zone starts there. Dashed blue = forecast with normal weather; dotted = a cold or "
-               "warm winter (90th/10th percentile monthly HDD over the last 15 years); the band is the likely "
+               "warm year (90th/10th percentile monthly HDD over the last 15 years); the band is the likely "
                "range from backtest errors at each horizon.")
 
     a, b = st.columns(2)
@@ -494,8 +537,11 @@ with tab_d:
         st.subheader("Backtest scorecard")
         view = st.radio("Future weather in backtest", ["Normal (ex-ante)", "Actual (ex-post)"],
                         horizontal=True)
-        tbl = sc if view.startswith("Normal") else D["scores_x"]
-        st.dataframe(tbl.drop(columns=["n"]).style.format("{:.2f}"), width="stretch")
+        tbl = (sc if view.startswith("Normal") else D["scores_x"]).copy()
+        if "RMSE (MMcf)" in tbl:
+            tbl["RMSE (MMcf)"] = tbl["RMSE (MMcf)"] * hc_ma / 1000
+            tbl = tbl.rename(columns={"RMSE (MMcf)": "RMSE (MDth)"})
+        st.dataframe(tbl.drop(columns=["n"]).style.format("{:,.2f}"), width="stretch")
         st.caption("Rolling-origin backtest, 12-month horizon, origins every quarter since Dec 2015.")
     with b:
         mh = D["mape_h"]
@@ -509,14 +555,15 @@ with tab_d:
         st.plotly_chart(fig, width="stretch")
 
     wn = D["wn"]
-    roll = wn[["y", "y_wn"]].rolling(12).sum().dropna() / 1000
+    roll = wn[["y", "y_wn"]].rolling(12).sum().dropna() * hc_ma / 1e6
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=roll.index, y=roll["y"], name="Actual", line=dict(color=NEUTRAL, width=1.5)))
     fig.add_trace(go.Scatter(x=roll.index, y=roll["y_wn"], name="Weather-normalized",
                              line=dict(color=SERIES[0], width=2.5)))
-    st.plotly_chart(style(fig, "Rolling 12-month demand, actual vs. weather-normalized", "Bcf"),
+    st.plotly_chart(style(fig, "Rolling 12-month demand, actual vs. weather-normalized", "MMDth"),
                     width="stretch")
-    st.caption("Weather-normalized = actual + sensitivity × (normal HDD − actual HDD). "
+    st.caption("Weather-normalized = actual + sensitivity × (normal HDD − actual HDD). Volumes in dekatherms "
+               f"(1 Dth = 1 MMBtu = 10 therms), converted from EIA's cubic feet at {hc_ma:,.0f} Btu/cf. "
                "Its trend shows structural change: efficiency, electrification, customer growth.")
 
 # ------------------------------------------------------------------ price
@@ -551,10 +598,16 @@ with tab_co:
         names = {k: v["name"] for k, v in config.STATES.items()}
         last_y = int(ca["year"].max())
         lat = ca[ca["year"] == last_y].copy()
-        lat["deliveries_bcf"] = lat["ldc_volume_mcf"] / 1e6
+        # volumes in MMDth: Mcf x Btu/cf / 1e9 (each company's own reported heat content)
+        hc_y = lat["heat_content_btu_cf"].where(lat["heat_content_btu_cf"].between(950, 1150))
+        hc_y = hc_y.fillna(pd.Series([HC_CO.get((a_, b_)) for a_, b_ in zip(lat["state"], lat["company"])],
+                                     index=lat.index)).fillna(1030.0)
+        lat["deliveries_bcf"] = lat["ldc_volume_mcf"] * hc_y / 1e9          # MMDth (name kept)
         if cf is not None:
-            w = (cf[cf["month"].dt.month.isin(WINTER_M)].groupby(["state", "company"])[["normal", "cold"]]
-                 .sum() / 1000).reset_index()
+            cfk = cf[cf["month"].dt.month.isin(WINTER_M)].copy()
+            k_ = np.array([HC_CO.get((a_, b_), HC_ST.get(a_, 1030.0)) for a_, b_ in zip(cfk["state"], cfk["company"])]) / 1e6
+            cfk[["normal", "cold"]] = cfk[["normal", "cold"]].mul(k_, axis=0)   # MMcf -> MMDth
+            w = cfk.groupby(["state", "company"])[["normal", "cold"]].sum().reset_index()
             lat = lat.merge(w, on=["state", "company"], how="left")
         if sh is not None:
             lat = lat.merge(sh[["state", "company", "share", "share_trend_pts"]],
@@ -564,10 +617,10 @@ with tab_co:
         st.markdown(f"#### {len(lat)} gas utilities across New England · EIA Form 176, {last_y}")
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Customers served", f"{lat['total_customers'].sum() / 1e6:,.2f} M")
-        c2.metric(f"Utility deliveries, {last_y}", f"{lat['deliveries_bcf'].sum():,.0f} Bcf")
+        c2.metric(f"Utility deliveries, {last_y}", f"{lat['deliveries_bcf'].sum():,.0f} MMDth")
         if "normal" in lat:
-            c3.metric("Next-winter demand (normal)", f"{lat['normal'].sum():,.0f} Bcf",
-                      f"{(lat['cold'].sum() / lat['normal'].sum() - 1) * 100:+.1f}% if cold",
+            c3.metric(f"{HS}, Normal Year", f"{lat['normal'].sum():,.0f} MMDth",
+                      f"{(lat['cold'].sum() / lat['normal'].sum() - 1) * 100:+.1f}% in a Cold Year",
                       delta_color="off")
         wavg = (lat["res_price_per_therm"] * lat["res_sales_volume"]).sum() / lat.loc[
             lat["res_price_per_therm"].notna(), "res_sales_volume"].sum()
@@ -576,8 +629,8 @@ with tab_co:
         metric_opts = {
             "Residential price ($/therm)": ("res_price_per_therm", "mean"),
             "Customers": ("total_customers", "sum"),
-            f"Deliveries {last_y} (Bcf)": ("deliveries_bcf", "sum"),
-            "Next-winter demand, normal (Bcf)": ("normal", "sum"),
+            f"Deliveries {last_y} (MMDth)": ("deliveries_bcf", "sum"),
+            f"{HS}, Normal Year (MMDth)": ("normal", "sum"),
         }
         metric = st.radio("Map and chart metric", [k for k, v in metric_opts.items() if v[0] in lat],
                           horizontal=True)
@@ -614,8 +667,8 @@ with tab_co:
                 marker=dict(colors=[STATE_COLOR[s] for s in STATE_ORDER if s in set(tm["state"])]
                             + [STATE_COLOR.get(s, NEUTRAL) for s in tm["state"]],
                             line=dict(color=SURFACE, width=2)),
-                texttemplate="<b>%{label}</b><br>%{value:,.1f} Bcf<br>%{percentParent:.0%} of state",
-                hovertemplate="%{label}<br>%{value:,.1f} Bcf · %{percentParent:.1%} of state"
+                texttemplate="<b>%{label}</b><br>%{value:,.1f} MMDth<br>%{percentParent:.0%} of state",
+                hovertemplate="%{label}<br>%{value:,.1f} MMDth · %{percentParent:.1%} of state"
                               "<extra></extra>"))
             fig.update_layout(height=470, margin=dict(l=0, r=0, t=40, b=0), paper_bgcolor=SURFACE,
                               title=dict(text=f"Who serves each state · utility deliveries {last_y}",
@@ -640,20 +693,20 @@ with tab_co:
             "transport_share_pct", "unaccounted_pct"] if c in lat]].sort_values("deliveries_bcf",
                                                                                  ascending=False)
         tbl.columns = [{"share": "Share of state", "share_trend_pts": "Share chg 5y (pts)",
-                        "normal": "Winter Bcf (normal)", "cold": "Winter Bcf (cold)",
-                        "deliveries_bcf": f"Deliveries {last_y} (Bcf)",
+                        "normal": "Heating Season MMDth (Normal Year)", "cold": "Heating Season MMDth (Cold Year)",
+                        "deliveries_bcf": f"Deliveries {last_y} (MMDth)",
                         "total_customers": "Customers", "res_price_per_therm": "Res $/therm",
                         "com_price_per_therm": "Com $/therm",
                         "use_per_res_customer_therms": "Therms/home",
                         "transport_share_pct": "Choice share %", "unaccounted_pct": "UAF %"}[c]
                        for c in tbl.columns]
         tbl.index.name = "Company (state)"
-        fmt = {"Share of state": "{:.1%}", "Share chg 5y (pts)": "{:+.1f}", "Winter Bcf (normal)": "{:,.2f}",
-               "Winter Bcf (cold)": "{:,.2f}", f"Deliveries {last_y} (Bcf)": "{:,.2f}",
+        fmt = {"Share of state": "{:.1%}", "Share chg 5y (pts)": "{:+.1f}", "Heating Season MMDth (Normal Year)": "{:,.2f}",
+               "Heating Season MMDth (Cold Year)": "{:,.2f}", f"Deliveries {last_y} (MMDth)": "{:,.2f}",
                "Customers": "{:,.0f}", "Res $/therm": "${:.2f}", "Com $/therm": "${:.2f}",
                "Therms/home": "{:,.0f}", "Choice share %": "{:.0f}", "UAF %": "{:+.1f}"}
         st.dataframe(tbl.style.format(fmt, na_rep="–"), width="stretch", height=420)
-        st.caption("Share of state = average share of state utility deliveries, latest 3 years; winter = "
+        st.caption("Share of state = average share of state utility deliveries, latest 3 years; Heating Season = "
                    "Nov–Mar forecast from the state model split by share. Prices = sales revenue ÷ sales "
                    "volume (supply, delivery and fixed charges together). Choice share = gas delivered for "
                    "customers who buy supply from a marketer. UAF = unaccounted-for gas as % of supply.")
@@ -666,7 +719,11 @@ with tab_co:
         pick = st.selectbox("Company", opts, index=default)
         row = lat[lat["label"] == pick].iloc[0]
         co, stt = row["company"], row["state"]
-        hist = ca[(ca["company"] == co) & (ca["state"] == stt)].set_index("year")
+        hist = ca[(ca["company"] == co) & (ca["state"] == stt)].set_index("year").copy()
+        hc_co = HC_CO.get((stt, co), HC_ST.get(stt, 1030.0))
+        k_hist = hist["heat_content_btu_cf"].where(hist["heat_content_btu_cf"].between(950, 1150)).fillna(hc_co) / 1000
+        for c_ in ("citygate_sales_volume", "citygate_transport_volume", "lng_withdrawals", "ldc_volume_mcf"):
+            hist[c_] = hist[c_] * k_hist                                    # Mcf -> Dth
 
         k1, k2, k3, k4 = st.columns(4)
         k1.metric("Share of state utility load", f"{row.get('share', np.nan):.1%}"
@@ -677,8 +734,8 @@ with tab_co:
         k3.metric(f"Residential price ({last_y})", f"${row['res_price_per_therm']:.2f}/therm"
                   if pd.notna(row["res_price_per_therm"]) else "–")
         if "normal" in row and pd.notna(row["normal"]):
-            k4.metric("Next-winter demand", f"{row['normal']:,.1f} Bcf",
-                      f"{row['cold']:,.1f} Bcf if cold", delta_color="off")
+            k4.metric(f"{HS}, Normal Year", f"{row['normal']:,.1f} MMDth",
+                      f"{row['cold']:,.1f} MMDth in a Cold Year", delta_color="off")
 
         d1, d2 = st.columns(2)
         with d1:
@@ -687,14 +744,14 @@ with tab_co:
                 fig = go.Figure()
                 if "lo90" in f:
                     fig.add_trace(go.Scatter(x=list(f.index) + list(f.index[::-1]),
-                                             y=list(f["hi90"] / 1000) + list(f["lo90"][::-1] / 1000),
+                                             y=list(f["hi90"] * hc_co / 1e6) + list(f["lo90"][::-1] * hc_co / 1e6),
                                              fill="toself", fillcolor="rgba(42,120,214,0.15)",
                                              line=dict(width=0), name="90% interval", hoverinfo="skip"))
                 for s_, dash in (("cold", "dash"), ("normal", "solid"), ("warm", "dash")):
-                    fig.add_trace(go.Scatter(x=f.index, y=f[s_] / 1000, name=f"{s_.title()} weather",
+                    fig.add_trace(go.Scatter(x=f.index, y=f[s_] * hc_co / 1e6, name=f"{s_.title()} weather",
                                              line=dict(color=SCENARIO_COLORS[s_], dash=dash,
                                                        width=2.5 if s_ == "normal" else 1.8)))
-                fig = style(fig, "12-month demand forecast", "Bcf per month", 420)
+                fig = style(fig, "12-month demand forecast", "MMDth per month", 420)
                 st.plotly_chart(fig, width="stretch")
         with d2:
             fig = go.Figure()
@@ -720,7 +777,7 @@ with tab_co:
         fig.add_trace(go.Scatter(x=hist.index, y=hist["ldc_volume_mcf"] / 1e6, name="Demand: deliveries",
                                  mode="lines+markers", line=dict(color=INK, width=2.5)))
         fig.update_layout(barmode="stack")
-        st.plotly_chart(style(fig, "Annual supply vs. customer deliveries", "Bcf per year", 420),
+        st.plotly_chart(style(fig, "Annual supply vs. customer deliveries", "MMDth per year", 420),
                         width="stretch")
 
         tf = D["tariff"]
@@ -748,44 +805,54 @@ with tab_ma:
     else:
         sd = sd.copy()
         sd["name"] = sd["company"].map(MA_SHORT).fillna(sd["company"])
+        # volumes in dekatherms: MMcf x the company's reported Btu/cf = Dth; held here in MDth so
+        # that "/ 1000" below gives MMDth
+        HC = dict(zip(D["ma_hc"]["company"], D["ma_hc"]["btu_per_cf"])) if D["ma_hc"] is not None else {}
+        hc_ma = HC.get("MA", 1030.0)
+        k_sd = sd["company"].map(HC).fillna(hc_ma) / 1000
+        vol_cols = [c_ for c_ in sd.columns if c_ in ("normal", "cold", "warm", "lo90", "hi90") or c_.startswith("supply_")
+                    and c_ != "supply_ratio"]
+        sd[vol_cols] = sd[vol_cols].mul(k_sd, axis=0)
         order = sd.groupby("name")["normal"].sum().sort_values(ascending=False).index.tolist()
         col_of = {n: MA_COLORS[i % len(MA_COLORS)] for i, n in enumerate(order)}
         win = sd[sd["month"].dt.month.isin(WINTER_M)]
         st.markdown("#### Massachusetts gas utilities: 12-month demand, price and supply outlook")
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Next-winter demand, all MA utilities", f"{win['normal'].sum() / 1000:,.0f} Bcf",
-                  f"{(win['cold'].sum() / win['normal'].sum() - 1) * 100:+.1f}% if cold", delta_color="off")
+        c1.metric(f"{HS}, Normal Year, all MA utilities", f"{win['normal'].sum() / 1000:,.1f} MMDth",
+                  f"{(win['cold'].sum() / win['normal'].sum() - 1) * 100:+.1f}% in a Cold Year", delta_color="off")
         big = win.groupby("name")["normal"].sum().sort_values(ascending=False)
-        c2.metric("Largest utility", big.index[0].split(" (")[0], f"{big.iloc[0] / big.sum():.0%} of winter demand", delta_color="off")
+        c2.metric("Largest utility", big.index[0].split(" (")[0], f"{big.iloc[0] / big.sum():.0%} of Heating Season demand", delta_color="off")
         nxt = pf[pf["source"] == "forecast"]
         if len(nxt):
             ps = nxt[nxt["season"] == nxt["season"].iloc[-1]]
-            c3.metric(f"Forecast GAF, {'peak' if ps['season'].iloc[0].startswith('peak') else 'off-peak'} "
-                      f"{ps['month'].min():%b %Y}", f"${ps['gaf_therm'].mean():.2f}/therm",
-                      "average of MA utilities", delta_color="off")
-        c4.metric("Supply needed next winter", f"{win['supply_normal'].sum() / 1000:,.0f} Bcf",
+            _k, _y = ps["season"].iloc[0].split("-")
+            _per = (f"Peak Period {_y}/{str(int(_y) + 1)[-2:]}" if _k == "peak" else f"Off-Peak Period {_y}")
+            c3.metric(f"Forecast GAF, {_per}", f"${ps['gaf_therm'].mean():.2f}/therm",
+                      "average of MA utilities, residential heating", delta_color="off")
+        c4.metric(f"Supply needed, {HS.split(' (')[0]}", f"{win['supply_normal'].sum() / 1000:,.1f} MMDth",
                   "incl. losses and gas for others", delta_color="off")
 
         # ---------------- (1a) demand forecast by company ----------------
         st.markdown("### Demand forecast by company")
-        scen = st.radio("Weather", ["Normal", "Cold (P90)", "Warm (P10)"], horizontal=True, key="ma_scen")
-        sc_col = {"Normal": "normal", "Cold (P90)": "cold", "Warm (P10)": "warm"}[scen]
+        scen = st.radio("Weather", ["Normal Year", "Cold Year (90th pct. HDD)", "Warm Year (10th pct. HDD)"], horizontal=True, key="ma_scen")
+        sc_col = {"Normal Year": "normal", "Cold Year (90th pct. HDD)": "cold", "Warm Year (10th pct. HDD)": "warm"}[scen]
         fig = go.Figure()
         for n in order[::-1]:
             g = sd[sd["name"] == n]
             fig.add_trace(go.Bar(x=g["month"], y=g[sc_col] / 1000, name=n, marker=dict(color=col_of[n]),
-                                 hovertemplate=n + ": %{y:,.2f} Bcf<extra></extra>"))
+                                 hovertemplate=n + ": %{y:,.2f} MMDth<extra></extra>"))
         fig.update_layout(barmode="stack", legend=dict(traceorder="reversed"))
-        st.plotly_chart(style(fig, f"Monthly utility demand by company, {scen.lower()} weather", "Bcf per month", 480),
+        st.plotly_chart(style(fig, f"Monthly utility demand by company, {scen}", "MMDth per month", 480),
                         width="stretch")
         tbl = (win.groupby("name")[["normal", "cold", "warm"]].sum() / 1000).reindex(order)
         tbl["Share of MA"] = tbl["normal"] / tbl["normal"].sum()
-        tbl.columns = ["Winter, normal (Bcf)", "Winter, cold (Bcf)", "Winter, warm (Bcf)", "Share of MA"]
+        tbl.columns = ["Heating Season, Normal Year (MMDth)", "Heating Season, Cold Year (MMDth)", "Heating Season, Warm Year (MMDth)",
+                       "Share of MA"]
         tbl.index.name = "Company"
         st.dataframe(tbl.style.format({"Share of MA": "{:.1%}"} | {c: "{:,.2f}" for c in tbl.columns[:3]}),
                      width="stretch")
         st.caption("The Massachusetts utility-load forecast (Massachusetts demand tab) split by each company's share "
-                   "of state deliveries over its latest three EIA-176 years. Winter = Nov-Mar months in the horizon. "
+                   "of state deliveries over its latest three EIA-176 years. Heating Season = November-March. " + UNITS_NOTE + " "
                    f"Forecast months start where EIA's monthly data ends ({sd['month'].min():%b %Y}).")
 
         # ---------------- (1b) price forecast by company ----------------
@@ -804,7 +871,8 @@ with tab_ma:
             kind, yr = r_["season"].split("-")
             yr = int(yr)
             tag = "filed" if r_["src"] != "forecast" else "forecast"
-            return (f"Winter {yr}/{str(yr + 1)[-2:]} ({tag})" if kind == "peak" else f"Summer {yr} ({tag})")
+            return (f"Peak Period {yr}/{str(yr + 1)[-2:]} (Nov–Apr, {tag})" if kind == "peak"
+                    else f"Off-Peak Period {yr} (May–Oct, {tag})")
         seasons["label"] = seasons.apply(_slabel, axis=1)
         lab_of = dict(zip(seasons["season"], seasons["label"]))
         ss["label"] = ss["season"].map(lab_of)
@@ -849,7 +917,7 @@ with tab_ma:
             "average for forecast seasons); blue is everything else recovered through the GAF: interstate pipeline "
             "and storage capacity, the New England price premium in winter, and reconciliation of past over- or "
             "under-collection; orange is the LDAF (energy efficiency, pipe replacement and other programs, held at "
-            "today's value). Where a GAF is below Henry Hub (summer credits), grey shows the whole GAF and there is no "
+            "today's value). Where a GAF is below Henry Hub (Off-Peak Period credits), grey shows the whole GAF and there is no "
             "blue. " + ("For forecast seasons the whisker is the 90% range of the GAF forecast."
                                   if is_fc else "Filed values from DPU."))
 
@@ -875,10 +943,10 @@ with tab_ma:
         first_lab, *rest = list(wide.columns)
         if rest:
             chg = (wide[rest[-1]] - wide[first_lab]).dropna()
-            st.caption(f"Summer prices drop because pipeline and storage costs are recovered mostly in winter. "
+            st.caption(f"Off-Peak Period prices drop because pipeline and storage costs are recovered mostly in the Peak Period. "
                        f"From {first_lab.split(' (')[0]} to {rest[-1].split(' (')[0]}, the total changes by "
                        f"{chg.min():+.2f} to {chg.max():+.2f} $/therm across companies, driven by the NYMEX futures "
-                       "for that winter.")
+                       "for that Peak Period.")
 
         # forecast accuracy, against two simple benchmarks
         if gf is not None and "holdout_mae_last_year" in gf:
@@ -906,13 +974,13 @@ with tab_ma:
             beat_sp = int((acc["holdout_mae"] < acc["holdout_mae_hh_spread"]).sum())
             m_, sp_, ly_ = (acc[c].mean() * 100 for c in ("holdout_mae", "holdout_mae_hh_spread", "holdout_mae_last_year"))
             st.caption(
-                f"Tested on {acc['holdout_seasons'].iloc[0].replace('offpeak-', 'summer ').replace('peak-', 'winter ')}, "
+                f"Tested on the {acc['holdout_seasons'].iloc[0].replace('offpeak-', 'Off-Peak Period ').replace('peak-', 'Peak Period ')} GAFs, "
                 f"with the model refit without them. Average miss: this model {m_:.1f}¢, Henry Hub + the company's usual "
                 f"seasonal spread {sp_:.1f}¢, same season last year {ly_:.1f}¢ "
                 f"(about {m_ / acc['holdout_avg_gaf'].mean():.0f}% of an average GAF). The model beats last year's GAF for "
                 f"{beat_ly} of {len(acc)} companies. It also beats the Henry Hub + spread rule for {beat_sp} of {len(acc)}, "
                 f"but by only {sp_ - m_:.1f}¢ on average, so it is about as good as a fixed seasonal markup over Henry "
-                "Hub. Most of the error is the winter 2025/26 GAF, which for most companies came in above the "
+                "Hub. Most of the error is the 2025/26 Peak Period GAF, which for most companies came in above the "
                 "forecast: winter New England premiums and reconciliations of past under-collection are not in the "
                 "model. Four seasons is a small test.")
             gfit = acc[["b_hh", "a_peak", "a_offpeak", "r2", "seasons"]].copy()
@@ -937,6 +1005,11 @@ with tab_ma:
         st.markdown("### Supply and demand by company")
         if ca is not None:
             hist = ca[(ca["state"] == "MA") & (ca["year"] >= 2011)].copy()   # 2010 filings lack the supply items
+            # Mcf x (Btu/cf / 1000) = Dth; each year's own reported heat content, else the company average
+            k_h = (hist["heat_content_btu_cf"].where(hist["heat_content_btu_cf"].between(950, 1150))
+                   .fillna(hist["company"].map(HC)).fillna(hc_ma) / 1000)
+            hcols = ["citygate_sales_volume", "citygate_transport_volume", "lng_withdrawals", "ldc_volume_mcf"]
+            hist[hcols] = hist[hcols].mul(k_h, axis=0)
             hist["name"] = hist["company"].map(MA_SHORT).fillna(hist["company"])
             fc_year = sd.groupby("name")[["normal", "supply_normal", "supply_normal_sales", "supply_normal_choice",
                                           "supply_normal_lng"]].sum()
@@ -959,17 +1032,17 @@ with tab_ma:
                     y = list(h[hc].fillna(0) / 1e6) + ([f[fcol] / 1000] if f is not None else [None])
                     fig.add_trace(go.Bar(x=x, y=y, name=lab, marker=dict(color=colr,
                                          opacity=[1.0] * len(h) + [0.45]), legendgroup=lab, showlegend=(i == 0),
-                                         hovertemplate=lab + ": %{y:,.2f} Bcf<extra></extra>"), row=r_, col=c_)
+                                         hovertemplate=lab + ": %{y:,.2f} MMDth<extra></extra>"), row=r_, col=c_)
                 yd = list(h["ldc_volume_mcf"] / 1e6) + ([f["normal"] / 1000] if f is not None else [None])
                 fig.add_trace(go.Scatter(x=x, y=yd, name="Demand: customer deliveries", mode="lines+markers",
                                          line=dict(color=INK, width=2), marker=dict(size=6),
                                          legendgroup="dem", showlegend=(i == 0),
-                                         hovertemplate="Deliveries: %{y:,.2f} Bcf<extra></extra>"), row=r_, col=c_)
+                                         hovertemplate="Deliveries: %{y:,.2f} MMDth<extra></extra>"), row=r_, col=c_)
             fig.update_layout(barmode="stack", hovermode="closest")
             fig.update_annotations(font=dict(size=13, color=INK))
             fig.update_xaxes(type="category", tickangle=-45, tickfont=dict(size=9))
-            fig = style(fig, "Annual supply vs. customer deliveries by company (EIA-176), with the 12-month forecast "
-                             "(faded bar)", "", 260 * nrow + 120)
+            fig = style(fig, "Annual supply vs. customer deliveries by company (EIA-176), MMDth, with the "
+                             "12-month forecast (faded bar)", "", 260 * nrow + 120)
             fig.update_layout(hovermode="closest")
             fig.update_yaxes(title="")
             st.plotly_chart(fig, width="stretch")
@@ -987,7 +1060,7 @@ with tab_ma:
                                 ("supply_normal_choice", "Supply: delivered for choice customers", SERIES[2]),
                                 ("supply_normal_lng", "Supply: LNG", SERIES[3])):
             fig.add_trace(go.Bar(x=g["month"], y=g[fcol] / 1000, name=lab, marker=dict(color=colr),
-                                 hovertemplate=lab + ": %{y:,.2f} Bcf<extra></extra>"))
+                                 hovertemplate=lab + ": %{y:,.2f} MMDth<extra></extra>"))
         if "lo90" in g:
             fig.add_trace(go.Scatter(x=list(g["month"]) + list(g["month"][::-1]),
                                      y=list(g["hi90"] / 1000) + list(g["lo90"][::-1] / 1000), fill="toself",
@@ -998,7 +1071,7 @@ with tab_ma:
                                      line=dict(color=SCENARIO_COLORS[s_] if s_ != "normal" else INK, dash=dash,
                                                width=2.5 if s_ == "normal" else 1.8)))
         fig.update_layout(barmode="stack")
-        st.plotly_chart(style(fig, f"{pick}: monthly supply needed vs. demand, next 12 months", "Bcf per month", 440),
+        st.plotly_chart(style(fig, f"{pick}: monthly supply needed vs. demand, next 12 months", "MMDth per month", 440),
                         width="stretch")
 
 # ------------------------------------------------------------------ New England
@@ -1010,7 +1083,9 @@ with tab_ne:
     else:
         names = {k: v["name"] for k, v in config.STATES.items()}
         win = rf[rf["month"].dt.month.isin(WINTER_M)]
-        summ = (win.groupby("state")[["normal", "cold", "warm"]].sum() / 1000)
+        # MMDth: MMcf x each state's utilities' reported Btu/cf (EIA-176) / 1e6
+        summ = win.groupby("state")[["normal", "cold", "warm"]].sum()
+        summ = summ.mul(pd.Series({s_: HC_ST.get(s_, 1030.0) for s_ in summ.index}) / 1e6, axis=0)
         best_rows = (rs[rs["model"] != "Seasonal naive"].sort_values("MAPE %")
                      .groupby("state").first())
         summ["Best model"] = best_rows["model"]
@@ -1020,23 +1095,26 @@ with tab_ne:
         c1, c2, c3 = st.columns(3)
         all_ne = {"MA", "CT", "RI", "NH", "ME", "VT"}
         missing = sorted(all_ne - set(rf["state"]))
-        label = "New England utility demand, next winter (normal)" + (
+        label = f"New England utility demand, {HS}, Normal Year" + (
             f", excl. {', '.join(missing)}" if missing else "")
-        c1.metric(label, f"{summ['normal'].sum():,.0f} Bcf")
-        c2.metric("Cold-winter upside", f"{(summ['cold'].sum() / summ['normal'].sum() - 1) * 100:+.1f}%")
+        c1.metric(label, f"{summ['normal'].sum():,.0f} MMDth")
+        c2.metric("Cold Year increase (90th pct. HDD)", f"{(summ['cold'].sum() / summ['normal'].sum() - 1) * 100:+.1f}%")
         c3.metric("States modeled", f"{len(summ)}")
-        st.dataframe(summ.rename(columns={"normal": "Winter Bcf (normal)", "cold": "Winter Bcf (cold)",
-                                          "warm": "Winter Bcf (warm)"})
-                     .style.format({"Winter Bcf (normal)": "{:,.1f}", "Winter Bcf (cold)": "{:,.1f}",
-                                    "Winter Bcf (warm)": "{:,.1f}", "Backtest MAPE %": "{:.1f}",
+        st.dataframe(summ.rename(columns={"normal": "Heating Season MMDth (Normal Year)", "cold": "Heating Season MMDth (Cold Year)",
+                                          "warm": "Heating Season MMDth (Warm Year)"})
+                     .style.format({"Heating Season MMDth (Normal Year)": "{:,.1f}", "Heating Season MMDth (Cold Year)": "{:,.1f}",
+                                    "Heating Season MMDth (Warm Year)": "{:,.1f}", "Backtest MAPE %": "{:.1f}",
                                     "Skill vs naive %": "{:.0f}"}), width="stretch")
         st.caption("Utility (LDC) load = residential + commercial + industrial. Each state's model was "
-                   "chosen by its own rolling-origin backtest. Winter = Nov–Mar within the 12-month horizon.")
+                   "chosen by its own rolling-origin backtest. Heating Season = November–March. MMDth = "
+                   "million dekatherms (1 Dth = 1 MMBtu = 10 therms), converted from EIA's cubic feet at each "
+                   "state's utility-reported heat content (EIA-176).")
 
         state = st.selectbox("State", list(names), format_func=lambda k: names[k])
         fs = rf[rf["state"] == state].set_index("month")
         hs = rh[rh["state"] == state].set_index("month")["y"].iloc[-36:]
-        st.plotly_chart(scenario_chart(hs, fs, f"{names[state]} utility gas demand · {fs['model'].iloc[0]}"),
+        st.plotly_chart(scenario_chart(hs, fs, f"{names[state]} utility gas demand · {fs['model'].iloc[0]}",
+                                       HC_ST.get(state, 1030.0) / 1e6, "MMDth"),
                         width="stretch")
 
         st.caption("See the **Gas companies** tab for each utility's share of this forecast, "

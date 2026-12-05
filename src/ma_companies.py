@@ -273,6 +273,18 @@ def company_metrics(first_test: int = 2016) -> pd.DataFrame:
     return m.drop(columns="b_raw")
 
 
+def heat_contents(years: int = 3) -> pd.Series:
+    """Btu per cubic foot by company (and 'MA', volume-weighted), from the companies' own EIA-176
+    reports over the latest `years` years. Converts volumes to dekatherms: 1 MMcf x Btu/cf = Dth."""
+    ca = pd.read_csv(P / "company_annual.csv")
+    ca = ca[(ca["state"] == "MA") & ca["heat_content_btu_cf"].between(950, 1150)]
+    ca = ca[ca["year"] > ca["year"].max() - years]
+    w = ca.groupby("company").apply(lambda d: np.average(d["heat_content_btu_cf"], weights=d["ldc_volume_mcf"].fillna(0) + 1),
+                                    include_groups=False)
+    ma = float(np.average(ca["heat_content_btu_cf"], weights=ca["ldc_volume_mcf"].fillna(0) + 1))
+    return pd.concat([w, pd.Series({"MA": ma})]).rename("btu_per_cf")
+
+
 def run(today: pd.Timestamp | None = None) -> None:
     pf, fits = price_forecast(today)
     pf.to_csv(P / "ma_company_price_forecast.csv", index=False)
@@ -280,6 +292,7 @@ def run(today: pd.Timestamp | None = None) -> None:
     sd = supply_demand()
     sd.to_csv(P / "ma_company_supply_demand.csv", index=False)
     company_metrics().to_csv(P / "ma_company_metrics.csv", index=False)
+    heat_contents().rename_axis("company").reset_index().to_csv(P / "ma_heat_content.csv", index=False)
     print(f"  MA company outlook: {pf['company'].nunique()} price forecasts (GAF filed through "
           f"{pf.attrs['filed_through']}), {sd['company'].nunique()} supply/demand forecasts")
 
