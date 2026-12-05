@@ -137,6 +137,9 @@ def load(stamp: float):
         "co_shares": opt("company_shares.csv"),
         "co_price": opt("company_prices.csv"),
         "co_annual": opt("company_annual.csv"),
+        "ma_price_fc": opt("ma_company_price_forecast.csv", parse_dates=["month"]),
+        "ma_gaf_fit": opt("ma_company_gaf_fit.csv"),
+        "ma_sd": opt("ma_company_supply_demand.csv", parse_dates=["month"]),
         # NYMEX futures (updated every weekday by .github/workflows/nymex-daily.yml)
         "nx_daily": opt("nymex_daily.csv", index_col=0, parse_dates=True),
         "vm1": opt("price_vs_market_h1.csv", index_col="challenger"),
@@ -407,9 +410,9 @@ head_slot.markdown(
     "<div class='nstats'>" + "".join(f"<div class='nstat {c}'><b>{v}</b><span>{k}</span></div>" for c, v, k in tiles)
     + "</div></div>", unsafe_allow_html=True)
 
-tab_co, tab_ne, tab_d, tab_t, tab_p, tab_m = st.tabs(
-    ["Gas companies", "New England by state", "Massachusetts demand", "MA price per therm",
-     "Henry Hub price", "Method"])
+tab_co, tab_ma, tab_ne, tab_d, tab_t, tab_p, tab_m = st.tabs(
+    ["Gas companies", "MA companies outlook", "New England by state", "Massachusetts demand",
+     "MA price per therm", "Henry Hub price", "Method"])
 
 # ------------------------------------------------------------------ demand
 with tab_d:
@@ -673,6 +676,191 @@ with tab_co:
                                       "$/therm", 400), width="stretch")
                 st.caption("Massachusetts only. Full breakdown by rate class in the **MA price per "
                            "therm** tab.")
+
+# ------------------------------------------------------------------ MA companies outlook
+MA_SHORT = {"National Grid – Boston Gas": "Boston Gas (National Grid)", "Eversource – NSTAR Gas": "NSTAR Gas (Eversource)",
+            "Eversource Gas of MA": "Eversource Gas of MA", "Berkshire Gas": "Berkshire Gas",
+            "Liberty – Fall River/N. Attleboro": "Liberty (Fall River)", "Liberty – Blackstone": "Liberty (Blackstone)",
+            "Unitil – Fitchburg Gas": "Unitil (Fitchburg)", "Holyoke Gas & Electric (municipal)": "Holyoke G&E",
+            "Westfield Gas & Electric (municipal)": "Westfield G&E", "Middleborough Gas & Electric (municipal)": "Middleborough G&E",
+            "Wakefield Gas & Light (municipal)": "Wakefield G&L"}
+MA_COLORS = SERIES + ["#5b6b7f", "#a3a3a3", "#c9a227"]
+
+with tab_ma:
+    sd, pf, gf, ca = D["ma_sd"], D["ma_price_fc"], D["ma_gaf_fit"], D["co_annual"]
+    if sd is None or pf is None:
+        st.info("This tab appears after `python -m src.ma_companies` (run by the pipeline and the daily updates).")
+    else:
+        sd = sd.copy()
+        sd["name"] = sd["company"].map(MA_SHORT).fillna(sd["company"])
+        order = sd.groupby("name")["normal"].sum().sort_values(ascending=False).index.tolist()
+        col_of = {n: MA_COLORS[i % len(MA_COLORS)] for i, n in enumerate(order)}
+        win = sd[sd["month"].dt.month.isin(WINTER_M)]
+        st.markdown("#### Massachusetts gas utilities: 12-month demand, price and supply outlook")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Next-winter demand, all MA utilities", f"{win['normal'].sum() / 1000:,.0f} Bcf",
+                  f"{(win['cold'].sum() / win['normal'].sum() - 1) * 100:+.1f}% if cold", delta_color="off")
+        big = win.groupby("name")["normal"].sum().sort_values(ascending=False)
+        c2.metric("Largest utility", big.index[0].split(" (")[0], f"{big.iloc[0] / big.sum():.0%} of winter demand", delta_color="off")
+        nxt = pf[pf["source"] == "forecast"]
+        if len(nxt):
+            ps = nxt[nxt["season"] == nxt["season"].iloc[-1]]
+            c3.metric(f"Forecast GAF, {'peak' if ps['season'].iloc[0].startswith('peak') else 'off-peak'} "
+                      f"{ps['month'].min():%b %Y}", f"${ps['gaf_therm'].mean():.2f}/therm",
+                      "average of MA utilities", delta_color="off")
+        c4.metric("Supply needed next winter", f"{win['supply_normal'].sum() / 1000:,.0f} Bcf",
+                  "incl. losses and gas for others", delta_color="off")
+
+        # ---------------- (1a) demand forecast by company ----------------
+        st.markdown("### Demand forecast by company")
+        scen = st.radio("Weather", ["Normal", "Cold (P90)", "Warm (P10)"], horizontal=True, key="ma_scen")
+        sc_col = {"Normal": "normal", "Cold (P90)": "cold", "Warm (P10)": "warm"}[scen]
+        fig = go.Figure()
+        for n in order[::-1]:
+            g = sd[sd["name"] == n]
+            fig.add_trace(go.Bar(x=g["month"], y=g[sc_col] / 1000, name=n, marker=dict(color=col_of[n]),
+                                 hovertemplate=n + ": %{y:,.2f} Bcf<extra></extra>"))
+        fig.update_layout(barmode="stack", legend=dict(traceorder="reversed"))
+        st.plotly_chart(style(fig, f"Monthly utility demand by company, {scen.lower()} weather", "Bcf per month", 480),
+                        width="stretch")
+        tbl = (win.groupby("name")[["normal", "cold", "warm"]].sum() / 1000).reindex(order)
+        tbl["Share of MA"] = tbl["normal"] / tbl["normal"].sum()
+        tbl.columns = ["Winter, normal (Bcf)", "Winter, cold (Bcf)", "Winter, warm (Bcf)", "Share of MA"]
+        tbl.index.name = "Company"
+        st.dataframe(tbl.style.format({"Share of MA": "{:.1%}"} | {c: "{:,.2f}" for c in tbl.columns[:3]}),
+                     width="stretch")
+        st.caption("The Massachusetts utility-load forecast (Massachusetts demand tab) split by each company's share "
+                   "of state deliveries over its latest three EIA-176 years. Winter = Nov-Mar months in the horizon. "
+                   f"Forecast months start where EIA's monthly data ends ({sd['month'].min():%b %Y}).")
+
+        # ---------------- (1b) price forecast by company ----------------
+        st.markdown("### Price forecast by company: supply (GAF) + distribution adjustments (LDAF)")
+        pf = pf.copy()
+        pf["name"] = pf["company"].map(MA_SHORT).fillna(pf["company"])
+        part = st.radio("Price", ["GAF + LDAF ($/therm)", "GAF only (gas supply)"], horizontal=True, key="ma_price")
+        ycol = "total_therm" if part.startswith("GAF +") else "gaf_therm"
+        fig = go.Figure()
+        for n in [o for o in order if o in set(pf["name"])]:
+            g = pf[pf["name"] == n]
+            fig.add_trace(go.Scatter(x=g["month"], y=g[ycol], name=n, mode="lines+markers",
+                                     line=dict(color=col_of[n], width=2, shape="hv"),
+                                     marker=dict(size=[5 if s_ != "forecast" else 8 for s_ in g["source"]],
+                                                 symbol=["circle" if s_ != "forecast" else "circle-open" for s_ in g["source"]]),
+                                     customdata=g["source"],
+                                     hovertemplate=n + ": $%{y:.3f}/therm (%{customdata})<extra></extra>"))
+        first_fc = pf.loc[pf["source"] == "forecast", "month"].min()
+        if pd.notna(first_fc):
+            fig.add_vrect(x0=first_fc - pd.Timedelta(days=15), x1=pf["month"].max() + pd.Timedelta(days=15),
+                          fillcolor=FC_WASH, line_width=0, layer="below")
+            fig.add_annotation(x=first_fc, y=1, yref="paper", text="<b>Forecast</b>", showarrow=False,
+                               xanchor="left", yanchor="top", font=dict(size=11, color=INK_2))
+        st.plotly_chart(style(fig, f"Residential heating {'GAF + LDAF' if ycol == 'total_therm' else 'GAF'} by company, "
+                                   "next 12 months", "$/therm", 460), width="stretch")
+
+        pick_p = st.selectbox("Company detail", [o for o in order if o in set(pf["name"])], key="ma_pick_p")
+        g = pf[pf["name"] == pick_p]
+        fig = go.Figure()
+        f_ = g[g["source"] == "forecast"]
+        if len(f_):
+            fig.add_trace(go.Scatter(x=list(f_["month"]) + list(f_["month"][::-1]),
+                                     y=list(f_["gaf_hi90"]) + list(f_["gaf_lo90"][::-1]), fill="toself",
+                                     fillcolor=FC_BAND, line=dict(width=0, shape="hv"), mode="lines",
+                                     name="GAF 90% range", hoverinfo="skip"))
+        fig.add_trace(go.Bar(x=g["month"], y=g["ldaf_therm"], name="LDAF (held at today's value)",
+                             marker=dict(color=SERIES[1], opacity=0.55), yaxis="y"))
+        fig.add_trace(go.Scatter(x=g["month"], y=g["gaf_therm"], name="GAF (filed, then forecast)",
+                                 line=dict(color=SERIES[0], width=2.5, shape="hv")))
+        fig.add_trace(go.Scatter(x=g["month"], y=g["henry_hub_therm"], name="Henry Hub (NYMEX futures)",
+                                 line=dict(color=NEUTRAL, dash="dot", width=2)))
+        st.plotly_chart(style(fig, f"{pick_p}: GAF, LDAF and Henry Hub", "$/therm", 420), width="stretch")
+        if gf is not None:
+            gfit = gf.copy()
+            gfit["Company"] = gfit["company"].map(MA_SHORT).fillna(gfit["company"])
+            gfit = gfit.set_index("Company")[["b_hh", "a_peak", "a_offpeak", "r2", "holdout_mae", "seasons"]]
+            gfit.columns = ["GAF per $1 of Henry Hub", "Peak adder $/therm", "Off-peak adder $/therm", "R²",
+                            "Out-of-sample error $/therm", "Seasons fitted"]
+            with st.expander("How the GAF forecast is made, and how well it did"):
+                st.markdown(
+                    "Months covered by a GAF the DPU has approved use the filed value (it stays in force to the end "
+                    "of its season unless revised). Later months come from a per-company regression of each "
+                    "season's average residential-heating GAF on that season's average Henry Hub price, with "
+                    "separate peak (Nov-Apr) and off-peak (May-Oct) adders for pipeline, storage and other fixed "
+                    "supply costs, fitted on seasons since 2015 and driven by today's NYMEX futures. The "
+                    "out-of-sample error refits the model without the last four seasons and forecasts them.")
+                st.dataframe(gfit.style.format({"GAF per $1 of Henry Hub": "{:.2f}", "Peak adder $/therm": "{:+.3f}",
+                                                "Off-peak adder $/therm": "{:+.3f}", "R²": "{:.2f}",
+                                                "Out-of-sample error $/therm": "{:.3f}"}), width="stretch")
+        st.caption("Residential heating rates, DPU filings. LDAF is held at the value in force today; the DPU usually "
+                   "resets it on November 1. Base distribution rates and customer charges (set in rate cases) are "
+                   "not included. Municipal utilities do not file GAFs with the DPU.")
+
+        # ---------------- (2) supply and demand by company ----------------
+        st.markdown("### Supply and demand by company")
+        if ca is not None:
+            hist = ca[(ca["state"] == "MA") & (ca["year"] >= 2011)].copy()   # 2010 filings lack the supply items
+            hist["name"] = hist["company"].map(MA_SHORT).fillna(hist["company"])
+            fc_year = sd.groupby("name")[["normal", "supply_normal", "supply_normal_sales", "supply_normal_choice",
+                                          "supply_normal_lng"]].sum()
+            fc_lab = f"Next 12 mo ({sd['month'].min():%b %y}-{sd['month'].max():%b %y})"
+            names_sd = [o for o in order if o in set(hist["name"])]
+            ncol = 2
+            from plotly.subplots import make_subplots
+            nrow = -(-len(names_sd) // ncol)
+            fig = make_subplots(rows=nrow, cols=ncol, subplot_titles=names_sd, vertical_spacing=0.06,
+                                horizontal_spacing=0.07)
+            for i, n in enumerate(names_sd):
+                r_, c_ = i // ncol + 1, i % ncol + 1
+                h = hist[hist["name"] == n].sort_values("year")
+                x = [str(y) for y in h["year"]] + [fc_lab]
+                f = fc_year.loc[n] if n in fc_year.index else None
+                parts = [("citygate_sales_volume", "supply_normal_sales", "Supply: bought for sales customers", SERIES[0]),
+                         ("citygate_transport_volume", "supply_normal_choice", "Supply: delivered for choice customers", SERIES[2]),
+                         ("lng_withdrawals", "supply_normal_lng", "Supply: LNG", SERIES[3])]
+                for hc, fcol, lab, colr in parts:
+                    y = list(h[hc].fillna(0) / 1e6) + ([f[fcol] / 1000] if f is not None else [None])
+                    fig.add_trace(go.Bar(x=x, y=y, name=lab, marker=dict(color=colr,
+                                         opacity=[1.0] * len(h) + [0.45]), legendgroup=lab, showlegend=(i == 0),
+                                         hovertemplate=lab + ": %{y:,.2f} Bcf<extra></extra>"), row=r_, col=c_)
+                yd = list(h["ldc_volume_mcf"] / 1e6) + ([f["normal"] / 1000] if f is not None else [None])
+                fig.add_trace(go.Scatter(x=x, y=yd, name="Demand: customer deliveries", mode="lines+markers",
+                                         line=dict(color=INK, width=2), marker=dict(size=6),
+                                         legendgroup="dem", showlegend=(i == 0),
+                                         hovertemplate="Deliveries: %{y:,.2f} Bcf<extra></extra>"), row=r_, col=c_)
+            fig.update_layout(barmode="stack", hovermode="closest")
+            fig.update_annotations(font=dict(size=13, color=INK))
+            fig.update_xaxes(type="category", tickangle=-45, tickfont=dict(size=9))
+            fig = style(fig, "Annual supply vs. customer deliveries by company (EIA-176), with the 12-month forecast "
+                             "(faded bar)", "", 260 * nrow + 120)
+            fig.update_layout(hovermode="closest")
+            fig.update_yaxes(title="")
+            st.plotly_chart(fig, width="stretch")
+            st.caption("Bars = gas each utility received (bought at the citygate for its own sales customers, "
+                       "delivered for customers who buy from marketers, and LNG from storage); line = deliveries "
+                       "to residential, commercial and industrial customers. Supply exceeds deliveries by "
+                       "losses, company use and gas carried for others (e.g. power plants on NSTAR's system). "
+                       "The last bar is the forecast: demand under normal weather and the supply needed at the "
+                       f"company's {int(hist['year'].max()) - 2}-{int(hist['year'].max())} supply/delivery ratio and mix.")
+
+        pick = st.selectbox("Monthly supply and demand for", order, key="ma_pick_sd")
+        g = sd[sd["name"] == pick].sort_values("month")
+        fig = go.Figure()
+        for fcol, lab, colr in (("supply_normal_sales", "Supply: bought for sales customers", SERIES[0]),
+                                ("supply_normal_choice", "Supply: delivered for choice customers", SERIES[2]),
+                                ("supply_normal_lng", "Supply: LNG", SERIES[3])):
+            fig.add_trace(go.Bar(x=g["month"], y=g[fcol] / 1000, name=lab, marker=dict(color=colr),
+                                 hovertemplate=lab + ": %{y:,.2f} Bcf<extra></extra>"))
+        if "lo90" in g:
+            fig.add_trace(go.Scatter(x=list(g["month"]) + list(g["month"][::-1]),
+                                     y=list(g["hi90"] / 1000) + list(g["lo90"][::-1] / 1000), fill="toself",
+                                     fillcolor="rgba(20,20,20,0.08)", line=dict(width=0), name="Demand 90% range",
+                                     hoverinfo="skip"))
+        for s_, dash in (("cold", "dash"), ("normal", "solid"), ("warm", "dot")):
+            fig.add_trace(go.Scatter(x=g["month"], y=g[s_] / 1000, name=f"Demand, {s_} weather",
+                                     line=dict(color=SCENARIO_COLORS[s_] if s_ != "normal" else INK, dash=dash,
+                                               width=2.5 if s_ == "normal" else 1.8)))
+        fig.update_layout(barmode="stack")
+        st.plotly_chart(style(fig, f"{pick}: monthly supply needed vs. demand, next 12 months", "Bcf per month", 440),
+                        width="stretch")
 
 # ------------------------------------------------------------------ New England
 with tab_ne:

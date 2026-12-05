@@ -11,7 +11,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from . import companies, config, data, features, nymex, region, tariffs
+from . import companies, config, data, features, ma_companies, nymex, region, tariffs
 from . import demand_backtest as dbt
 from . import demand_models as dm
 from . import price_models as pm
@@ -79,6 +79,13 @@ def run(pull: bool = False, quick: bool = False) -> dict:
         print("[MA tariffs] building GAF/LDAF tables")
         tariffs.run(fetch=False)
         tariffs.henry_hub_per_therm(raw["henry_hub"]).to_csv(out / "henry_hub_monthly_therm.csv")
+
+    # ---------------- MA companies: price, supply and demand outlook ----------------
+    try:
+        print("\n[MA companies] price, supply and demand outlook by company")
+        ma_companies.run()
+    except Exception as e:     # needs the company and tariff files; never block the pipeline
+        print(f"  MA company outlook skipped: {e}")
 
     # ---------------- Price ----------------
     print("\n[Price] building features")

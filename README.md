@@ -4,7 +4,7 @@
 
 Forecasts **New England utility gas demand by state and company**, breaks down **Massachusetts gas prices per therm into GAF and LDAF** for every utility since 2008, and forecasts **Massachusetts monthly natural gas demand** 1–12 months ahead under normal, cold and warm weather, and the **Henry Hub spot price** 1 and 4 weeks ahead, using only public data. Built to the standards a utility or energy-trading team would expect: weather normalization, rolling-origin backtests, honest benchmarks, and explicit controls for look-ahead leakage.
 
-**App tabs:** Gas companies (map, treemap, leaderboard and deep dive for every New England utility) · New England by state · Massachusetts demand · MA price per therm (GAF/LDAF) · Henry Hub price · Method
+**App tabs:** Gas companies (map, treemap, leaderboard and deep dive for every New England utility) · MA companies outlook (12-month demand, price and supply forecast for each Massachusetts utility) · New England by state · Massachusetts demand · MA price per therm (GAF/LDAF) · Henry Hub price · Method
 
 **Live app:** [https://ne-gas-forecast-zmi45pfx6pdyncuxxazxcq.streamlit.app/](https://ne-gas-forecast-zmi45pfx6pdyncuxxazxcq.streamlit.app/) · **Dashboard site (Henry Hub, Massachusetts GAF):** [https://cathykam2006.github.io/ne-gas-forecast/](https://cathykam2006.github.io/ne-gas-forecast/) · **Author:** Cathy Kam
 
@@ -86,6 +86,11 @@ The Massachusetts method (utility-load target, 15-year normals, rolling-origin b
 - **Demand:** residential, commercial and industrial deliveries (sales + transportation), customer counts, use per home; a 12-month forecast that splits the state forecast by the company's share of state utility deliveries (latest three years).
 - **Supply:** gas received at the citygate for sales customers and for transportation (customer-choice) customers, LNG withdrawals, total supply, and unaccounted-for gas.
 - **Price:** average residential and commercial price per therm (sales revenue ÷ volume, using each company's reported heat content).
+**Massachusetts companies outlook** (`src/ma_companies.py`, refreshed by the weekly pipeline and by the daily NYMEX and DPU updates):
+- **Demand by company:** the Massachusetts monthly forecast (normal, cold, warm weather) split by each utility's share, shown stacked so the whole state and each company are visible together.
+- **Price by company:** residential-heating GAF + LDAF for the next 12 months. Months covered by an approved GAF use the filed value; later months use a per-company regression of each season's average GAF on that season's average Henry Hub (separate peak and off-peak adders, fitted on seasons since 2015) driven by the NYMEX futures strip, with a 90% range from the residuals. Out of sample (refit without the last four seasons) the GAF error is 5–21¢/therm depending on the company. LDAF is held at today's value.
+- **Supply vs. demand by company:** EIA-176 annual supply (gas bought for sales customers, gas delivered for choice customers, LNG) against customer deliveries for every Massachusetts utility, plus the next 12 months: forecast demand and the supply needed at each company's own supply/delivery ratio and mix; and a monthly view for any one company.
+
 Predecessor filings are merged into successors (Colonial → Boston Gas, Columbia → Eversource Gas of MA, Narragansett → Rhode Island Energy); pipelines, LNG and CNG suppliers are excluded.
 
 ### Massachusetts price per therm: GAF and LDAF
@@ -114,6 +119,7 @@ Predecessor filings are merged into successors (Colonial → Boston Gas, Columbi
 │   ├── region.py               New England state forecasts
 │   ├── companies.py            EIA-176 company supply, demand, prices; company forecasts
 │   ├── tariffs.py              MA GAF/LDAF parser (DPU page + workbook)
+│   ├── ma_companies.py         MA utilities: price forecast (GAF/LDAF) and supply vs. demand by company
 │   ├── nymex.py                NYMEX futures: front month, prices by delivery month, market benchmark
 │   ├── outlook.py              forward-looking price and demand forecasts shared by the app and site
 │   ├── pipeline.py             end-to-end run → data/processed/

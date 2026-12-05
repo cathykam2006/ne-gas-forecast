@@ -28,11 +28,13 @@ jobs:
       - run: pip install "pandas>=2.2" "numpy>=2.0" "yfinance>=0.2.50"
       - name: Pull NYMEX and rebuild the app files
         run: python -m src.nymex
+      - name: Refresh the MA company price outlook (uses the new futures)
+        run: python -m src.ma_companies
       - name: Commit updated NYMEX files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/raw/nymex_*.csv data/processed/nymex_*
+          git add data/raw/nymex_*.csv data/processed/nymex_* data/processed/ma_company_*
           if git diff --cached --quiet; then echo "No new NYMEX data"; exit 0; fi
           git commit -m "NYMEX daily update"
           git pull --rebase
