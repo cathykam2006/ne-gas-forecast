@@ -14,13 +14,13 @@ Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-3B,High load factor sa
 Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-4A,Capacity-eligible transportation (planning load),Capacity-eligible transportation,1,,8346000,5629000,8345000,BBtu,Design implied: Table G-5 design less the other classes
 Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-4D,Company use & unaccounted-for gas,Company use & unaccounted-for,1,,1033000,459000,1270000,BBtu,
 Eversource – NSTAR Gas,,D.P.U. 26-94,2026-07-17,Table G-5,Total planning load,Total,0,,35061000,15368000,41152000,BBtu,Excludes capacity-exempt transportation
-Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-1,Residential with gas heating,Residential heating,1,296505.0,20284000,6130000,23762000,BBtu,
-Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-2,Residential without gas heating,Residential non-heating,1,14878.0,149000,101000,149000,BBtu,
-Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-3A,Low load factor sales (C&I),Commercial & industrial,1,23133.0,6138000,1557000,7190000,BBtu,
-Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-3B,High load factor sales (C&I),Commercial & industrial,1,4158.0,1415000,1283000,1657000,BBtu,
-Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-4A,Capacity-eligible transportation (planning load),Capacity-eligible transportation,1,,6545000,3352000,6546000,BBtu,Design implied: Table G-5 design less the other classes
-Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-4D,Company use & unaccounted-for gas,Company use & unaccounted-for,1,,765000,391000,897000,BBtu,
-Eversource Gas of MA,,D.P.U. 23-125,2023-11-01,Table G-5,Total planning load,Total,0,,35297000,12814000,40201000,BBtu,Excludes capacity-exempt transportation
+Eversource Gas of MA,,D.P.U. 25-160,2025-10-30,Table G-1,Residential with gas heating,Residential heating,1,297741.0,20871000,6909000,24406000,BBtu,
+Eversource Gas of MA,,D.P.U. 25-160,2025-10-30,Table G-2,Residential without gas heating,Residential non-heating,1,14652.0,156000,110000,156000,BBtu,
+Eversource Gas of MA,,D.P.U. 25-160,2025-10-30,Table G-3A,Low load factor sales (C&I),Commercial & industrial,1,22871.0,6213000,1749000,7266000,BBtu,
+Eversource Gas of MA,,D.P.U. 25-160,2025-10-30,Table G-3B,High load factor sales (C&I),Commercial & industrial,1,4394.0,1667000,1606000,1949000,BBtu,
+Eversource Gas of MA,,D.P.U. 25-160,2025-10-30,Table G-4A,Capacity-eligible transportation (planning load),Capacity-eligible transportation,1,,6695000,3667000,6695000,BBtu,Design implied: Table G-5 design less the other classes
+Eversource Gas of MA,,D.P.U. 25-160,2025-10-30,Table G-4D,Company use & unaccounted-for gas,Company use & unaccounted-for,1,,778000,411000,909000,BBtu,
+Eversource Gas of MA,,D.P.U. 25-160,2025-10-30,Table G-5,Total planning load,Total,0,,36380000,14452000,41381000,BBtu,Excludes capacity-exempt transportation
 Berkshire Gas,,D.P.U. 24-180,2024-11-18,Table G-1,Residential with gas heating,Residential heating,1,33606.0,2239977,897979,2541438,Dth,
 Berkshire Gas,,D.P.U. 24-180,2024-11-18,Table G-2,Residential without gas heating,Residential non-heating,1,2388.0,19970,19705,21148,Dth,
 Berkshire Gas,,D.P.U. 24-180,2024-11-18,Table G-3(LLF),Low load factor C&I,Commercial & industrial,1,4268.0,1926269,675302,2174033,Dth,Of which capacity-exempt (G-3(LLF)CE): 245623 heating / 95682 non-heating Dth
