@@ -1,16 +1,16 @@
 {
-  "run_at": "2026-12-18T19:20",
+  "run_at": "2026-12-25T20:14",
   "demand_data_through": "2026-09",
-  "price_data_through": "2026-12-11",
+  "price_data_through": "2026-12-18",
   "best_demand_model": "LightGBM",
   "mmcf_per_hdd": 30.47,
-  "nymex_front_through": "2026-12-18",
-  "nymex_front_last": 3.573,
-  "nymex_strip_as_of": "2026-12-18",
+  "nymex_front_through": "2026-12-24",
+  "nymex_front_last": 3.444,
+  "nymex_strip_as_of": "2026-12-24",
   "nymex_winter_strip": {
     "label": "Nov 2026\u2013Apr 2027 (remaining 4 months)",
     "months": 4,
-    "mmbtu": 2.8297,
-    "therm": 0.283
+    "mmbtu": 2.8055,
+    "therm": 0.2805
   }
 }
