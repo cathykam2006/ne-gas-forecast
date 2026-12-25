@@ -1,11 +1,11 @@
 {
-  "nymex_front_through": "2026-12-23",
-  "nymex_front_last": 3.148,
-  "nymex_strip_as_of": "2026-12-23",
+  "nymex_front_through": "2026-12-24",
+  "nymex_front_last": 3.125,
+  "nymex_strip_as_of": "2026-12-24",
   "nymex_winter_strip": {
     "label": "Nov 2026\u2013Apr 2027 (remaining 4 months)",
     "months": 4,
-    "mmbtu": 2.8338,
-    "therm": 0.2834
+    "mmbtu": 2.8055,
+    "therm": 0.2805
   }
 }
