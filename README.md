@@ -1,10 +1,14 @@
-# New England Natural Gas: Demand & Price Forecasting
+# Massachusetts Gas Companies: Territories, Demand & Prices
 
 [![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://ne-gas-forecast-zmi45pfx6pdyncuxxazxcq.streamlit.app/)
 
-Forecasts **New England utility gas demand by state and company**, breaks down **Massachusetts gas prices per therm into GAF and LDAF** for every utility since 2008, and forecasts **Massachusetts monthly natural gas demand** 1–12 months ahead under normal, cold and warm weather, and the **Henry Hub spot price** 1 and 4 weeks ahead, using only public data. Built to the standards a utility or energy-trading team would expect: weather normalization, rolling-origin backtests, honest benchmarks, and explicit controls for look-ahead leakage.
+Maps **which gas company serves each of the 351 Massachusetts cities and towns**, forecasts **demand and supply for each company**, breaks down **Massachusetts gas prices per therm into GAF and LDAF** for every utility since 2008, and forecasts **Massachusetts monthly natural gas demand** 1–12 months ahead under normal, cold and warm weather, and the **Henry Hub spot price** 1 and 4 weeks ahead, using only public data. Built to the standards a utility or energy-trading team would expect: weather normalization, rolling-origin backtests, honest benchmarks, and explicit controls for look-ahead leakage.
 
-**App tabs:** Gas companies (map, treemap, leaderboard and deep dive for every New England utility) · MA companies outlook (12-month demand, price and supply forecast for each Massachusetts utility, plus demand by customer type from each company's Forecast and Supply Plan, DPU Tables G-1 to G-5) · New England by state · Massachusetts demand · MA price per therm (GAF/LDAF) · Henry Hub price · Method
+**App tabs:** Service territory map (gas company by city and town, town lookup) · Gas companies (comparison and deep dive for each Massachusetts utility) · 12-month outlook (demand, price and supply forecast by company, plus demand by customer type from each company's Forecast and Supply Plan, DPU Tables G-1 to G-5) · Demand forecast · Price per therm (GAF/LDAF) · Henry Hub price · Method
+
+![Massachusetts gas companies by city and town](docs/ma_gas_territory_map.png)
+
+**Live app, always on:** [https://cathykam2006.github.io/ne-gas-forecast/app/](https://cathykam2006.github.io/ne-gas-forecast/app/)
 
 **Live app:** [https://ne-gas-forecast-zmi45pfx6pdyncuxxazxcq.streamlit.app/](https://ne-gas-forecast-zmi45pfx6pdyncuxxazxcq.streamlit.app/) · **Dashboard site (Henry Hub, Massachusetts GAF):** [https://cathykam2006.github.io/ne-gas-forecast/](https://cathykam2006.github.io/ne-gas-forecast/) · **Author:** Cathy Kam
 
@@ -81,7 +85,12 @@ Walk-forward evaluation with quarterly refits. Every challenger is compared to t
 
 The Henry Hub tab shows the front-month price against spot, and a table and chart of the futures price for each of the next 24 delivery months, with the change over the past week.
 
+### Service territories
+`scripts/build_service_territory.py` builds the map files. Gas company by town comes from MassGIS *Public Utility Service Providers* (January 2026; source: Massachusetts DPU, October 2025), boundaries from MassGIS *Municipalities* (simplified). Twelve towns are listed under two companies. The former Colonial Gas towns, from the DPU's National Grid town list, are shown apart from Boston Gas because they have their own GAF and LDAF.
+
 ### New England by state and company
+The pipeline still runs for all six states; the app shows Massachusetts only.
+
 The Massachusetts method (utility-load target, 15-year normals, rolling-origin backtest) runs for Connecticut, Rhode Island, New Hampshire, Maine and Vermont (each state's history ends at its last fully reported month, since EIA publishes or withholds small-state sectors late), each with its own weather stations; each state keeps whichever model backtests best. For each of the ~25 New England gas utilities (EIA Form 176 annual company reports, 2010 onward, read from EIA's Natural Gas Query System):
 - **Demand:** residential, commercial and industrial deliveries (sales + transportation), customer counts, use per home; a 12-month forecast that splits the state forecast by the company's share of state utility deliveries (latest three years).
 - **Supply:** gas received at the citygate for sales customers and for transportation (customer-choice) customers, LNG withdrawals, total supply, and unaccounted-for gas.
@@ -127,6 +136,7 @@ Predecessor filings are merged into successors (Colonial → Boston Gas, Columbi
 │   ├── outlook.py              forward-looking price and demand forecasts shared by the app and site
 │   ├── pipeline.py             end-to-end run → data/processed/
 │   └── plotting.py             shared chart style
+├── scripts/build_service_territory.py   gas company by town + boundaries for the map
 ├── notebooks/
 │   ├── 01_data_acquisition.ipynb
 │   ├── 02_eda.ipynb

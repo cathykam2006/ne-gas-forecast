@@ -1,4 +1,4 @@
-"""Streamlit app: New England gas demand & Henry Hub price forecasts.
+"""Streamlit app: Massachusetts gas utilities (territories, demand, supply, prices) & Henry Hub.
 
 Reads the files written by `python -m src.pipeline` into data/processed/.
 """
@@ -16,7 +16,7 @@ from src.nymex import MARKET
 from src.plotting import (GRID, INK, INK_2, MODEL_COLORS, NEUTRAL, SCENARIO_COLORS,
                           SERIES, SURFACE)
 
-st.set_page_config(page_title="New England Gas Forecast", layout="wide", page_icon=":material/local_fire_department:")
+st.set_page_config(page_title="Massachusetts Gas Companies", layout="wide", page_icon=":material/local_fire_department:")
 
 # ------------------------------------------------------------------ look (styling only)
 PINE, PINE2, FLAME, UI_MUTE, UI_LINE = "#0E2A21", "#1C4535", "#F2A541", "#5C615E", "#E4E3DF"
@@ -116,6 +116,8 @@ def load(stamp: float):
         return None
     r = lambda f, **k: pd.read_csv(P / f, **k)
     opt = lambda f, **k: pd.read_csv(P / f, **k) if (P / f).exists() else None
+    # the EIA company files cover all of New England; this app shows Massachusetts only
+    ma = lambda d: d[d["state"] == "MA"].reset_index(drop=True) if d is not None else None
     return {
         "meta": json.loads((P / "meta.json").read_text()),
         "dfd": r("demand_frame.csv", index_col=0, parse_dates=True),
@@ -124,7 +126,6 @@ def load(stamp: float):
         "scores_x": r("demand_scores_actualwx.csv", index_col=0),
         "mape_h": r("demand_mape_by_h.csv", index_col=0),
         "wn": r("demand_weather_normalized.csv", index_col=0, parse_dates=True),
-        "bt": r("demand_backtest.csv", parse_dates=["origin", "date"]),
         "dfp": r("price_frame.csv", index_col=0, parse_dates=True),
         "ps1": r("price_scores_h1.csv", index_col=0),
         "ps4": r("price_scores_h4.csv", index_col=0),
@@ -133,15 +134,14 @@ def load(stamp: float):
         "latest": r("price_latest_forecasts.csv", parse_dates=["as_of"]),
         "shap": r("price_shap_h4.csv", index_col=0, parse_dates=True),
         # optional extensions (present when the pipeline produced them)
-        "region_fc": opt("region_forecasts.csv", parse_dates=["month"]),
-        "region_sc": opt("region_scores.csv"),
-        "region_hist": opt("region_history.csv", parse_dates=["month"]),
+        "terr": opt("ma_gas_territory.csv", keep_default_na=False),
+        "towns": json.loads((P / "ma_towns.geojson").read_text(encoding="utf-8"))
+                 if (P / "ma_towns.geojson").exists() else None,
         "tariff": opt("ma_gaf_ldaf_monthly.csv", parse_dates=["month", "effective"]),
         "hh_therm": opt("henry_hub_monthly_therm.csv", index_col=0, parse_dates=True),
-        "co_fc": opt("company_forecasts.csv", parse_dates=["month"]),
-        "co_shares": opt("company_shares.csv"),
-        "co_price": opt("company_prices.csv"),
-        "co_annual": opt("company_annual.csv"),
+        "co_fc": ma(opt("company_forecasts.csv", parse_dates=["month"])),
+        "co_shares": ma(opt("company_shares.csv")),
+        "co_annual": ma(opt("company_annual.csv")),
         "ma_price_fc": opt("ma_company_price_forecast.csv", parse_dates=["month"]),
         "ma_gaf_fit": opt("ma_company_gaf_fit.csv"),
         "ma_sd": opt("ma_company_supply_demand.csv", parse_dates=["month"]),
@@ -233,23 +233,6 @@ def add_events(fig, start):
                                textangle=-90, xanchor="right", yanchor="top",
                                bgcolor=SURFACE, opacity=0.95, borderpad=1,
                                font=dict(size=10, color=INK_2))
-
-
-def scenario_chart(hist: pd.Series, fc: pd.DataFrame, title: str, k: float = 1e-3, unit: str = "Bcf"):
-    """hist and fc in MMcf; k converts MMcf to the display unit (1e-3 = Bcf, Btu/cf x 1e-6 = MMDth)."""
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=hist.index, y=hist * k, name="Actual",
-                             line=dict(color=NEUTRAL, width=2)))
-    if "lo90" in fc:
-        fig.add_trace(go.Scatter(x=list(fc.index) + list(fc.index[::-1]),
-                                 y=list(fc["hi90"] * k) + list(fc["lo90"][::-1] * k),
-                                 fill="toself", fillcolor="rgba(42,120,214,0.15)",
-                                 line=dict(width=0), name="90% interval", hoverinfo="skip"))
-    for s_, dash in (("cold", "dash"), ("normal", "solid"), ("warm", "dash")):
-        fig.add_trace(go.Scatter(x=fc.index, y=fc[s_] * k, name=f"{s_.title()} weather",
-                                 line=dict(color=SCENARIO_COLORS[s_], width=2.5 if s_ == "normal" else 1.8,
-                                           dash=dash)))
-    return style(fig, title, f"{unit} per month")
 
 
 WINTER_M = [11, 12, 1, 2, 3]
@@ -439,20 +422,21 @@ if nxh.get("nymex_front_last") is not None:
 ws = nxh.get("nymex_winter_strip") or {}
 if ws.get("mmbtu") is not None:
     tiles.append(("", f"${ws['mmbtu']:.2f}/MMBtu", f"Futures average, {ws.get('label', 'rest of winter')}"))
-tiles.append(("", _month(m.get("price_data_through"), "%b %-d, %Y"), "Henry Hub spot data through (weekly)"))
+if D["terr"] is not None:
+    tiles.append(("", f"{(D['terr']['company'] != '').sum()} of {len(D['terr'])}", "Massachusetts cities and towns with gas utility service"))
 tiles.append(("", _month(m.get("demand_data_through"), "%b %Y"), "Utility demand data through (EIA monthly)"))
 head_slot.markdown(
-    "<div class='nehead'><span class='tag'>New England natural gas · Demand &amp; price forecasts</span>"
-    "<h1>New England Natural Gas: Demand &amp; Price Forecasting</h1>"
-    "<p class='sub'>New England utility gas demand by state and company, Massachusetts GAF/LDAF per therm, and Henry "
-    "Hub spot and NYMEX futures prices · public EIA, CME NYMEX, Massachusetts DPU and ERA5 weather data</p>"
+    "<div class='nehead'><span class='tag'>Massachusetts gas companies · Demand, supply &amp; prices</span>"
+    "<h1>Massachusetts Gas Companies: Territories, Demand &amp; Prices</h1>"
+    "<p class='sub'>Where each Massachusetts gas utility serves, how much gas its customers need, and what they pay per "
+    "therm (GAF/LDAF), with the Henry Hub price behind it · public DPU, MassGIS, EIA, CME NYMEX and ERA5 weather data</p>"
     "<p class='by'>Created by <b>Cathy Kam</b></p>"
     "<div class='nstats'>" + "".join(f"<div class='nstat {c}'><b>{v}</b><span>{k}</span></div>" for c, v, k in tiles)
     + "</div></div>", unsafe_allow_html=True)
 
-tab_co, tab_ma, tab_ne, tab_d, tab_t, tab_p, tab_m = st.tabs(
-    ["Gas companies", "MA companies outlook", "New England by state", "Massachusetts demand",
-     "MA price per therm", "Henry Hub price", "Method"])
+tab_map, tab_co, tab_ma, tab_d, tab_t, tab_p, tab_m = st.tabs(
+    ["Service territory map", "Gas companies", "12-month outlook", "Demand forecast",
+     "Price per therm (GAF/LDAF)", "Henry Hub price", "Method"])
 
 MA_SHORT = {"National Grid – Boston Gas": "Boston Gas (National Grid)", "National Grid – Colonial Gas": "Colonial Gas (National Grid)", "Eversource – NSTAR Gas": "NSTAR Gas (Eversource)",
             "Eversource Gas of MA": "Eversource Gas of MA", "Berkshire Gas": "Berkshire Gas",
@@ -461,6 +445,15 @@ MA_SHORT = {"National Grid – Boston Gas": "Boston Gas (National Grid)", "Natio
             "Westfield Gas & Electric (municipal)": "Westfield G&E", "Middleborough Gas & Electric (municipal)": "Middleborough G&E",
             "Wakefield Gas & Light (municipal)": "Wakefield G&L"}
 MA_COLORS = SERIES + ["#5b6b7f", "#a3a3a3", "#c9a227"]
+# One color per company, the same on the map and in every by-company chart. Companies that border each other on
+# the map were checked to stay distinguishable with color-vision deficiency.
+MUNI = "Municipal gas department"
+CO_COLOR = {"National Grid – Boston Gas": "#2a78d6", "National Grid – Colonial Gas": "#0b2e6b",
+            "Eversource – NSTAR Gas": "#eb6834", "Eversource Gas of MA": "#1baf7a", "Berkshire Gas": "#eda100",
+            "Liberty": "#c2378f", "Liberty – Fall River/N. Attleboro": "#c2378f", "Liberty – Blackstone": "#e08cc0",
+            "Unitil – Fitchburg Gas": "#7a4a1e", MUNI: "#e34948", "Holyoke Gas & Electric (municipal)": "#e34948",
+            "Westfield Gas & Electric (municipal)": "#f08a89", "Middleborough Gas & Electric (municipal)": "#a32625",
+            "Wakefield Gas & Light (municipal)": "#f7bcbb"}
 
 # ---- customer types from each company's own Forecast and Supply Plan (DPU standard tables G-1 ... G-5) ----
 CTYPES = ["Residential heating", "Residential non-heating", "Commercial & industrial", "Other firm",
@@ -735,14 +728,175 @@ TARIFF_NAME = {
     "Liberty – Blackstone": ["Liberty – Blackstone"],
     "Unitil – Fitchburg Gas": ["Unitil – Fitchburg Gas"],
 }
-STATE_ORDER = ["MA", "CT", "RI", "NH", "ME", "VT"]
-STATE_COLOR = {s: SERIES[i] for i, s in enumerate(STATE_ORDER)}
+# ------------------------------------------------------------------ service territory map
+TWO_CO, NO_GAS = "Two gas companies, striped", "No gas utility service"
+MAP_ORDER = ["National Grid – Boston Gas", "National Grid – Colonial Gas", "Eversource Gas of MA", "Eversource – NSTAR Gas",
+             "Berkshire Gas", "Liberty", "Unitil – Fitchburg Gas", MUNI, TWO_CO, NO_GAS]
+MAP_COLOR = CO_COLOR | {TWO_CO: "#6f6d68", NO_GAS: "#e6e5e0"}
+MAJOR_CITIES = ["Boston", "Worcester", "Springfield", "Lowell", "New Bedford", "Fall River", "Brockton", "Pittsfield",
+                "Fitchburg", "Barnstable", "Plymouth", "Gloucester", "Greenfield", "Northampton", "Framingham", "Lawrence",
+                "Westfield", "North Adams", "Attleboro", "Nantucket"]
+
+
+def _tint(hex_, t):
+    """Mix a color with white by t (0 = the color itself)."""
+    rgb = [int(hex_[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(c + (255 - c) * t):02x}" for c in rgb)
+
+
+def _served_by(r, company):
+    return any(c == company or (company == MUNI and c.endswith("(municipal)")) for c in (r["company"], r["company2"]))
+
+
+def _outline(geometry):
+    """x and y of every ring of a town, separated by gaps, ready for one filled Scatter trace."""
+    polys = geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]
+    x, y = [], []
+    for poly in polys:
+        for ring in poly:
+            x += [c[0] for c in ring] + [None]
+            y += [c[1] for c in ring] + [None]
+    return x[:-1], y[:-1]
+
+
+def _spread(d, width, size):
+    """Keep only labels that don't collide, on a map `width` degrees wide and about 1,100 px across."""
+    px, kept = 1100 / width, []
+    for r in d.itertuples():
+        x, y, w = r.lon * px, r.lat * px * 1.348, len(r.town) * size * .25
+        if all(abs(x - x2) > w + w2 or abs(y - y2) > size * 1.15 for x2, y2, w2, _ in kept):
+            kept.append((x, y, w, r.Index))
+    return d.loc[[k[3] for k in kept]]
+
+
+def territory_map(tr, gj, focus=None, town=None):
+    """Every city and town in its gas company's color; neighbouring towns get different tints of that color so each
+    one can be made out. focus dims every other company; town outlines one city or town. Drawn as plain filled
+    shapes (not a Plotly geo map), so it needs no map files from an outside server."""
+    fig, shapes = go.Figure(), {f["id"]: _outline(f["geometry"]) for f in gj["features"]}
+    for r in tr.itertuples():
+        on = r.focus or not focus
+        color = MAP_COLOR[r.group] if on else "#efeeea"
+        if on and r.group not in (NO_GAS, TWO_CO):
+            color = _tint(color, (0, .17, .33)[r.shade])
+        x, y = shapes[r.town]
+        pattern = {}
+        if on and r.group == TWO_CO:      # stripes in both companies' colors
+            c1, c2 = (CO_COLOR[MUNI if c.endswith("(municipal)") else c] for c in (r.company, r.company2))
+            pattern = dict(fillpattern=dict(shape="/", bgcolor=c1, fgcolor=c2, fillmode="overlay", fgopacity=1, size=9, solidity=.5))
+        fig.add_trace(go.Scatter(x=x, y=y, mode="lines", fill="toself", fillcolor=color, **pattern, line=dict(color="#ffffff", width=.8),
+                                 hoveron="fills", hoverinfo="text", text=r.hover, showlegend=False))
+    for g_ in MAP_ORDER:
+        d = tr[tr["group"] == g_]
+        if not focus or d["focus"].any():
+            fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=f"{MA_SHORT.get(g_, g_)} ({len(d)})",
+                                     marker=dict(symbol="square", size=13, color=MAP_COLOR[g_])))
+    x0, x1, y0, y1 = -73.55, -69.88, 41.2, 42.92
+    if focus:                              # zoom to the company's territory
+        fx = [v for t_ in tr.loc[tr["focus"], "town"] for v in shapes[t_][0] if v is not None]
+        fy = [v for t_ in tr.loc[tr["focus"], "town"] for v in shapes[t_][1] if v is not None]
+        x0, x1, y0, y1 = min(fx) - .12, max(fx) + .12, min(fy) - .09, max(fy) + .09
+    width_ = max(x1 - x0, (y1 - y0) * 2.4)   # degrees across, once the aspect ratio is kept
+    if town:
+        x, y = shapes[town]
+        fig.add_trace(go.Scatter(x=x, y=y, mode="lines", line=dict(color=INK, width=3), hoverinfo="skip", showlegend=False))
+    lab = tr[tr["focus"]] if focus else tr[tr["town"].isin(MAJOR_CITIES)]
+    lab = lab.assign(first=~lab["town"].isin(MAJOR_CITIES) & (lab["town"] != town)).sort_values("first", kind="stable")
+    lab = _spread(lab, width_, 12)
+    lab = lab[lab["town"] != town]
+    halo = "0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 4px #fff"
+    fig.add_trace(go.Scatter(x=lab["lon"], y=lab["lat"], text=lab["town"], mode="text", showlegend=False, hoverinfo="skip",
+                             textfont=dict(size=12, color=INK, shadow=halo)))
+    if town:
+        t_ = tr[tr["town"] == town]
+        fig.add_trace(go.Scatter(x=t_["lon"], y=t_["lat"], text="<b>" + t_["town"] + "</b>", mode="text", showlegend=False,
+                                 hoverinfo="skip", textfont=dict(size=15, color=INK, shadow=halo)))
+    fig.update_xaxes(visible=False, range=[x0, x1])
+    fig.update_yaxes(visible=False, range=[y0, y1], scaleanchor="x", scaleratio=1.348)   # 1 / cos(42.1 deg)
+    fig.update_layout(height=760, margin=dict(l=4, r=14, t=46, b=90), paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
+                      font=dict(color=INK_2), hovermode="closest", dragmode=False,
+                      hoverlabel=dict(bgcolor="#ffffff", font=dict(color=INK, size=13)),
+                      title=dict(text="Massachusetts gas companies by city and town", x=0, font=dict(size=16, color=INK)),
+                      legend=dict(orientation="h", x=0, y=-0.01, yanchor="top", itemclick=False, itemdoubleclick=False,
+                                  font=dict(size=12.5, color=INK_2)))
+    return fig
+
+
+with tab_map:
+    tr, gj = D["terr"], D["towns"]
+    if tr is None or gj is None:
+        st.info("The map appears after `python scripts/build_service_territory.py`.")
+    else:
+        # residential heating GAF + LDAF in force now, by company
+        rate = {}
+        if D["tariff"] is not None:
+            t = D["tariff"]
+            t = t[(t["category"] == "Residential heating") & (t["month"] == t["month"].max())]
+            rate_month = t["month"].max()
+            now_ = t.groupby("company")["total_therm"].mean()
+            for c_, names_ in (TARIFF_NAME | {"National Grid – Colonial Gas": ["National Grid – Colonial Gas"]}).items():
+                if names_[0] in now_.index:
+                    rate[c_] = now_[names_[0]]
+        tr = tr.copy()
+        tr["group"] = [NO_GAS if not a_ else TWO_CO if b_ else MUNI if a_.endswith("(municipal)") else a_
+                       for a_, b_ in zip(tr["company"], tr["company2"])]
+        tr["hover"] = [f"<b>{t_}</b><br>" + (NO_GAS if not a_ else "<br>".join(MA_SHORT.get(c_, c_) for c_ in (a_, b_) if c_))
+                       for t_, a_, b_ in zip(tr["town"], tr["company"], tr["company2"])]
+        st.markdown("#### Who serves each Massachusetts city and town")
+        f1, f2 = st.columns(2)
+        co_ = f1.selectbox("Gas company", ["All companies"] + MAP_ORDER[:8], key="map_co",
+                           format_func=lambda c_: MA_SHORT.get(c_, c_),
+                           help="Highlight one company's territory and name its cities and towns")
+        town = f2.selectbox("Find a city or town", tr["town"].tolist(), index=None, key="map_town",
+                            placeholder="Type a city or town")
+        focus = None if co_ == "All companies" else co_
+        tr["focus"] = [bool(focus) and _served_by(r_, focus) for _, r_ in tr.iterrows()]
+        if town:
+            r_ = tr[tr["town"] == town].iloc[0]
+            cs_ = [MA_SHORT.get(c_, c_) for c_ in (r_["company"], r_["company2"]) if c_]
+            st.markdown(f"**{town}:** " + (" and ".join(cs_) if cs_ else "no gas utility service"))
+        st.plotly_chart(territory_map(tr, gj, focus, town), width="stretch")
+        st.caption("Color = gas company; lighter and darker tints of the same color only separate neighbouring cities and "
+                   "towns, and stripes mark towns with two companies. Hover for names; use the + and − buttons to zoom. A company shown for a town may not serve every "
+                   "street. Colonial Gas is legally part of Boston Gas (National Grid) and is shown separately because it has "
+                   "its own GAF and LDAF. Sources: MassGIS Public Utility Service Providers, January 2026 (DPU data, October "
+                   "2025); DPU National Grid town list; MassGIS municipal boundaries (simplified).")
+
+        ca_ = D["co_annual"]
+        yr_ = int(ca_["year"].max()) if ca_ is not None else None
+        cust = ca_[ca_["year"] == yr_].set_index("company")["total_customers"] if ca_ is not None else pd.Series(dtype=float)
+        rows_ = []
+        for c_ in MAP_ORDER[:7] + ["Holyoke Gas & Electric (municipal)", "Westfield Gas & Electric (municipal)",
+                                   "Middleborough Gas & Electric (municipal)", "Wakefield Gas & Light (municipal)"]:
+            mine = tr[(tr["company"] == c_) | (tr["company2"] == c_)]
+            both = c_ == "Liberty"
+            rt = (f"{rate.get('Liberty – Fall River/N. Attleboro', np.nan):.4f} (Blackstone "
+                  f"{rate.get('Liberty – Blackstone', np.nan):.4f})" if both and rate else
+                  f"{rate[c_]:.4f}" if c_ in rate else "–")
+            cu_ = cust.get("Liberty – Fall River/N. Attleboro" if both else c_)
+            rows_.append({"Gas company": MA_SHORT.get(c_, c_), "Cities and towns": len(mine),
+                          "Shared with another company": int((mine["company2"] != "").sum()),
+                          f"Customers ({yr_})": "in Boston Gas" if c_.endswith("Colonial Gas") else
+                          f"{cu_:,.0f}" if cu_ is not None else "–",
+                          "Residential heating GAF + LDAF ($/therm)": rt,
+                          "Served": ", ".join(mine["town"])})
+        st.markdown("##### Territories at a glance")
+        st.dataframe(pd.DataFrame(rows_), width="stretch", hide_index=True, height=425)
+        st.caption("Towns served by two companies count under both. Customers: EIA Form 176 (Liberty: its Fall River/North "
+                   "Attleboro report). "
+                   + (f"GAF + LDAF in force {rate_month:%B %Y} (DPU); " if rate else "")
+                   + "municipal departments do not file GAFs with the DPU.")
+        st.download_button("Download town list (CSV)", tr[["town", "company", "company2"]].rename(
+            columns={"town": "City or town", "company": "Gas company", "company2": "Second gas company"}).to_csv(index=False)
+            .encode("utf-8-sig"), file_name="ma_gas_companies_by_town.csv", mime="text/csv")
+
+# ------------------------------------------------------------------ Gas companies
 
 with tab_co:
     ca, sh, cf = D["co_annual"], D["co_shares"], D["co_fc"]
     if cf is not None and D["ma_sd"] is not None:
         # Massachusetts companies: cold/warm swings shared by weather sensitivity (src/ma_companies.py),
-        # the same numbers as the MA companies outlook and Massachusetts demand tabs
+        # the same numbers as the 12-month outlook and Demand forecast tabs
         alt_ = D["ma_sd"].set_index(["company", "month"])[["cold", "warm"]]
         k = pd.MultiIndex.from_frame(cf[["company", "month"]])
         is_ma = (cf["state"] == "MA").to_numpy() & k.isin(alt_.index)
@@ -752,7 +906,6 @@ with tab_co:
     if ca is None:
         st.info("Company data appears after `python -m src.companies` and a pipeline run.")
     else:
-        names = {k: v["name"] for k, v in config.STATES.items()}
         last_y = int(ca["year"].max())
         lat = ca[ca["year"] == last_y].copy()
         # volumes in MMDth: Mcf x Btu/cf / 1e9 (each company's own reported heat content)
@@ -769,9 +922,9 @@ with tab_co:
         if sh is not None:
             lat = lat.merge(sh[["state", "company", "share", "share_trend_pts"]],
                             on=["state", "company"], how="left")
-        lat["label"] = lat["company"] + " (" + lat["state"] + ")"
+        lat["label"] = lat["company"].map(MA_SHORT).fillna(lat["company"])
 
-        st.markdown(f"#### {len(lat)} gas utilities across New England · EIA Form 176, {last_y}")
+        st.markdown(f"#### {len(lat)} Massachusetts gas utilities · EIA Form 176, {last_y}")
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Customers served", f"{lat['total_customers'].sum() / 1e6:,.2f} M")
         c2.metric(f"Utility deliveries, {last_y}", f"{lat['deliveries_bcf'].sum():,.0f} MMDth")
@@ -789,59 +942,33 @@ with tab_co:
             f"Deliveries {last_y} (MMDth)": ("deliveries_bcf", "sum"),
             f"{HS}, Normal Year (MMDth)": ("normal", "sum"),
         }
-        metric = st.radio("Map and chart metric", [k for k, v in metric_opts.items() if v[0] in lat],
+        metric = st.radio("Compare companies by", [k for k, v in metric_opts.items() if v[0] in lat],
                           horizontal=True)
-        col, how = metric_opts[metric]
+        col = metric_opts[metric][0]
 
-        m1, m2 = st.columns([1, 1.25])
+        m1, m2 = st.columns([1.1, 1])
         with m1:
-            if how == "mean":   # volume-weighted state average price
-                g = lat.dropna(subset=[col]).groupby("state").apply(
-                    lambda d: (d[col] * d["res_sales_volume"]).sum() / d["res_sales_volume"].sum(),
-                    include_groups=False)
-            else:
-                g = lat.groupby("state")[col].sum()
-            tops = (lat.sort_values("deliveries_bcf", ascending=False).groupby("state")["company"]
-                    .apply(lambda x: "<br>".join(x.head(4))))
-            fig = go.Figure(go.Choropleth(
-                locations=g.index, z=g.values, locationmode="USA-states",
-                colorscale=[[0, "#dbe8f8"], [1, "#184f95"]], marker_line_color=SURFACE,
-                marker_line_width=1.5, colorbar=dict(title="", thickness=10, len=0.6),
-                text=[f"<b>{names.get(s, s)}</b><br>{tops.get(s, '')}" for s in g.index],
-                hovertemplate="%{text}<br>" + metric + ": %{z:,.2f}<extra></extra>"))
-            fig.update_geos(fitbounds="locations", visible=False, bgcolor=SURFACE)
-            fig.update_layout(height=470, margin=dict(l=0, r=0, t=40, b=0), paper_bgcolor=SURFACE,
-                              title=dict(text=f"{metric} by state", x=0, font=dict(size=15, color=INK)))
+            r = lat.dropna(subset=[col]).sort_values(col)
+            tf_ = "$%{x:.2f}" if "price" in col else "%{x:,.0f}" if col == "total_customers" else "%{x:,.1f}"
+            fig = go.Figure(go.Bar(x=r[col], y=r["label"], orientation="h", texttemplate=tf_, textposition="outside",
+                                   cliponaxis=False, marker=dict(color=[CO_COLOR.get(c_, NEUTRAL) for c_ in r["company"]]),
+                                   hovertemplate="%{y}: " + tf_ + "<extra></extra>"))
+            fig = style(fig, f"{metric}", "", 470)
+            fig.update_layout(hovermode="closest", margin=dict(r=60))
+            fig.update_xaxes(showticklabels=False)
+            fig.update_yaxes(showgrid=False)
             st.plotly_chart(fig, width="stretch")
         with m2:
             tm = lat[lat["deliveries_bcf"] > 0]
             fig = go.Figure(go.Treemap(
-                labels=[names.get(s, s) for s in STATE_ORDER if s in set(tm["state"])] + tm["label"].tolist(),
-                parents=[""] * tm["state"].nunique() + [names.get(s, s) for s in tm["state"]],
-                values=[tm.loc[tm["state"] == s, "deliveries_bcf"].sum() for s in STATE_ORDER
-                        if s in set(tm["state"])] + tm["deliveries_bcf"].tolist(),
-                branchvalues="total",
-                marker=dict(colors=[STATE_COLOR[s] for s in STATE_ORDER if s in set(tm["state"])]
-                            + [STATE_COLOR.get(s, NEUTRAL) for s in tm["state"]],
-                            line=dict(color=SURFACE, width=2)),
-                texttemplate="<b>%{label}</b><br>%{value:,.1f} MMDth<br>%{percentParent:.0%} of state",
-                hovertemplate="%{label}<br>%{value:,.1f} MMDth · %{percentParent:.1%} of state"
-                              "<extra></extra>"))
-            fig.update_layout(height=470, margin=dict(l=0, r=0, t=40, b=0), paper_bgcolor=SURFACE,
-                              title=dict(text=f"Who serves each state · utility deliveries {last_y}",
-                                         x=0, font=dict(size=15, color=INK)))
+                labels=tm["label"], parents=[""] * len(tm), values=tm["deliveries_bcf"],
+                marker=dict(colors=[CO_COLOR.get(c_, NEUTRAL) for c_ in tm["company"]], line=dict(color=SURFACE, width=2)),
+                texttemplate="<b>%{label}</b><br>%{value:,.1f} MMDth<br>%{percentRoot:.0%} of state",
+                hovertemplate="%{label}<br>%{value:,.1f} MMDth · %{percentRoot:.1%} of state<extra></extra>"))
+            fig.update_layout(height=470, margin=dict(l=4, r=16, t=40, b=16), paper_bgcolor=SURFACE,
+                              title=dict(text=f"Who delivers Massachusetts' utility gas, {last_y}", x=0,
+                                         font=dict(size=15, color=INK)))
             st.plotly_chart(fig, width="stretch")
-
-        # ranking chart for the chosen metric
-        r = lat.dropna(subset=[col]).sort_values(col)
-        fig = go.Figure(go.Bar(x=r[col], y=r["label"], orientation="h",
-                               marker=dict(color=[STATE_COLOR.get(s, NEUTRAL) for s in r["state"]]),
-                               hovertemplate="%{y}: %{x:,.2f}<extra></extra>"))
-        fig.update_layout(hovermode="closest")
-        fig = style(fig, f"{metric} by company (bar color = state)", "", max(380, 24 * len(r)))
-        fig.update_xaxes(showgrid=True, gridcolor=GRID)
-        fig.update_yaxes(showgrid=False)
-        st.plotly_chart(fig, width="stretch")
 
         st.markdown("##### All companies")
         tbl = lat.set_index("label")[[c for c in [
@@ -857,7 +984,7 @@ with tab_co:
                         "use_per_res_customer_therms": "Therms/home",
                         "transport_share_pct": "Choice share %", "unaccounted_pct": "UAF %"}[c]
                        for c in tbl.columns]
-        tbl.index.name = "Company (state)"
+        tbl.index.name = "Company"
         fmt = {"Share of state": "{:.1%}", "Share chg 5y (pts)": "{:+.1f}", "Heating Season MMDth (Normal Year)": "{:,.2f}",
                "Heating Season MMDth (Cold Year)": "{:,.2f}", f"Deliveries {last_y} (MMDth)": "{:,.2f}",
                "Customers": "{:,.0f}", "Res $/therm": "${:.2f}", "Com $/therm": "${:.2f}",
@@ -871,9 +998,8 @@ with tab_co:
         # ---------------- company deep dive ----------------
         st.divider()
         st.markdown("### Company deep dive")
-        opts = lat.sort_values(["state", "deliveries_bcf"], ascending=[True, False])["label"].tolist()
-        default = next((i for i, o in enumerate(opts) if o.startswith("National Grid – Boston Gas")), 0)
-        pick = st.selectbox("Company", opts, index=default)
+        opts = lat.sort_values("deliveries_bcf", ascending=False)["label"].tolist()
+        pick = st.selectbox("Company", opts)
         row = lat[lat["label"] == pick].iloc[0]
         co, stt = row["company"], row["state"]
         hist = ca[(ca["company"] == co) & (ca["state"] == stt)].set_index("year").copy()
@@ -950,8 +1076,7 @@ with tab_co:
                 fig.update_layout(barmode="relative", bargap=0.15)
                 st.plotly_chart(style(fig, "Residential heating GAF + LDAF in force each month (DPU)",
                                       "$/therm", 400), width="stretch")
-                st.caption("Massachusetts only. Full breakdown by rate class in the **MA price per "
-                           "therm** tab.")
+                st.caption("Full breakdown by rate class in the **Price per therm (GAF/LDAF)** tab.")
 
 # ------------------------------------------------------------------ MA companies outlook
 
@@ -971,7 +1096,7 @@ with tab_ma:
                     and c_ != "supply_ratio"]
         sd[vol_cols] = sd[vol_cols].mul(k_sd, axis=0)
         order = sd.groupby("name")["normal"].sum().sort_values(ascending=False).index.tolist()
-        col_of = {n: MA_COLORS[i % len(MA_COLORS)] for i, n in enumerate(order)}
+        col_of = {MA_SHORT.get(c_, c_): CO_COLOR.get(c_, NEUTRAL) for c_ in sd["company"].unique()}
         win = sd[sd["month"].dt.month.isin(WINTER_M)]
         st.markdown("#### Massachusetts gas utilities: 12-month demand, price and supply outlook")
         c1, c2, c3, c4 = st.columns(4)
@@ -1008,7 +1133,7 @@ with tab_ma:
         tbl.index.name = "Company"
         st.dataframe(tbl.style.format({"Share of MA": "{:.1%}"} | {c: "{:,.2f}" for c in tbl.columns[:3]}),
                      width="stretch")
-        st.caption("The Massachusetts utility-load forecast (Massachusetts demand tab) split by each company's share "
+        st.caption("The Massachusetts utility-load forecast (Demand forecast tab) split by each company's share "
                    "of state deliveries over its latest three EIA-176 years. Heating Season = November-March. " + UNITS_NOTE + " "
                    f"Forecast months start where EIA's monthly data ends ({sd['month'].min():%b %Y}).")
 
@@ -1273,52 +1398,6 @@ with tab_ma:
         st.plotly_chart(style(fig, f"{pick}: monthly supply needed vs. demand, next 12 months", "MMDth per month", 440),
                         width="stretch")
 
-# ------------------------------------------------------------------ New England
-with tab_ne:
-    rf, rs, rh = D["region_fc"], D["region_sc"], D["region_hist"]
-    if rf is None:
-        st.info("State forecasts appear here after `python -m src.data --new-england` "
-                "and a pipeline run.")
-    else:
-        names = {k: v["name"] for k, v in config.STATES.items()}
-        win = rf[rf["month"].dt.month.isin(WINTER_M)]
-        # MMDth: MMcf x each state's utilities' reported Btu/cf (EIA-176) / 1e6
-        summ = win.groupby("state")[["normal", "cold", "warm"]].sum()
-        summ = summ.mul(pd.Series({s_: HC_ST.get(s_, 1030.0) for s_ in summ.index}) / 1e6, axis=0)
-        best_rows = (rs[rs["model"] != "Seasonal naive"].sort_values("MAPE %")
-                     .groupby("state").first())
-        summ["Best model"] = best_rows["model"]
-        summ["Backtest MAPE %"] = best_rows["MAPE %"]
-        summ["Skill vs naive %"] = best_rows["Skill vs naive %"]
-        summ.index = [names.get(i, i) for i in summ.index]
-        c1, c2, c3 = st.columns(3)
-        all_ne = {"MA", "CT", "RI", "NH", "ME", "VT"}
-        missing = sorted(all_ne - set(rf["state"]))
-        label = f"New England utility demand, {HS}, Normal Year" + (
-            f", excl. {', '.join(missing)}" if missing else "")
-        c1.metric(label, f"{summ['normal'].sum():,.0f} MMDth")
-        c2.metric("Cold Year increase (90th pct. HDD)", f"{(summ['cold'].sum() / summ['normal'].sum() - 1) * 100:+.1f}%")
-        c3.metric("States modeled", f"{len(summ)}")
-        st.dataframe(summ.rename(columns={"normal": "Heating Season MMDth (Normal Year)", "cold": "Heating Season MMDth (Cold Year)",
-                                          "warm": "Heating Season MMDth (Warm Year)"})
-                     .style.format({"Heating Season MMDth (Normal Year)": "{:,.1f}", "Heating Season MMDth (Cold Year)": "{:,.1f}",
-                                    "Heating Season MMDth (Warm Year)": "{:,.1f}", "Backtest MAPE %": "{:.1f}",
-                                    "Skill vs naive %": "{:.0f}"}), width="stretch")
-        st.caption("Utility (LDC) load = residential + commercial + industrial. Each state's model was "
-                   "chosen by its own rolling-origin backtest. Heating Season = November–March. MMDth = "
-                   "million dekatherms (1 Dth = 1 MMBtu = 10 therms), converted from EIA's cubic feet at each "
-                   "state's utility-reported heat content (EIA-176).")
-
-        state = st.selectbox("State", list(names), format_func=lambda k: names[k])
-        fs = rf[rf["state"] == state].set_index("month")
-        hs = rh[rh["state"] == state].set_index("month")["y"].iloc[-36:]
-        st.plotly_chart(scenario_chart(hs, fs, f"{names[state]} utility gas demand · {fs['model'].iloc[0]}",
-                                       HC_ST.get(state, 1030.0) / 1e6, "MMDth"),
-                        width="stretch")
-
-        st.caption("See the **Gas companies** tab for each utility's share of this forecast, "
-                   "supply, customers and prices.")
-
 # ------------------------------------------------------------------ MA tariffs
 with tab_t:
     tf, hh = D["tariff"], D["hh_therm"]
@@ -1510,7 +1589,7 @@ with tab_p:
                 "costs more (the Algonquin city-gate premium can reach several dollars per MMBtu on cold "
                 "winter days), and each utility's GAF adds pipeline capacity, "
                 "storage, LNG peaking and reconciliations on top. Use it as the market's view of the "
-                "commodity cost; the Massachusetts tab shows what each company actually charges.")
+                "commodity cost; the Price per therm tab shows what each company actually charges.")
     if nx is None or strip is None:
         st.info("NYMEX futures appear after the next data refresh (Actions → “NYMEX daily update”).")
     else:
@@ -1591,8 +1670,10 @@ with tab_m:
   (plausible prices, expired contracts dropped, stale quotes rejected) and never overwrite good history.
   The front-month price is also scored as the market's forecast, the benchmark a model must beat.
 * **Drivers:** EIA weekly working gas in storage (Lower 48), EIA monthly LNG exports.
-* **New England:** the same demand method run for CT, RI, NH, ME and VT (each state's history ends at its last month with all sectors reported), each with its own weather
-  stations; company forecasts split each state's forecast by EIA Form 176 delivery shares.
+* **Service territories:** gas company by city and town from MassGIS Public Utility Service Providers (January 2026;
+  source: DPU, October 2025), on MassGIS municipal boundaries. Colonial Gas towns from DPU's National Grid town list.
+* **Companies:** EIA Form 176 annual reports; each company's forecast splits the Massachusetts forecast by its share of
+  deliveries.
 * **MA price per therm:** GAF and LDAF by company and rate class from the Massachusetts DPU
   (current-rates page and historical workbook, 2008 onward). Ccf rates converted at 1.037 therms/Ccf.
 * **Weather:** ERA5 daily max/min temperature via Open-Meteo. MA degree days weight Boston,

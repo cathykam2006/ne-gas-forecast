@@ -20,10 +20,13 @@ OUT = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "site" / "dist" / "app")
 shutil.rmtree(OUT, ignore_errors=True)
 OUT.mkdir(parents=True)
 
+# Pipeline outputs the app never reads (other New England states, raw backtests): left out so the page loads faster.
+SKIP = {"region_forecasts.csv", "region_history.csv", "region_scores.csv", "company_prices.csv", "demand_backtest.csv",
+        "demand_backtest_actualwx.csv", "ma_gaf_ldaf_filed.csv", "price_risk_ablation.csv", "hdd_normals.csv"}
 files = ["app.py"]
 files += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src").glob("*.py"))
 files += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "data" / "processed").iterdir()
-                if p.is_file() and not p.name.startswith("."))
+                if p.is_file() and not p.name.startswith(".") and p.name not in SKIP)
 
 for rel in files:
     dst = OUT / rel
