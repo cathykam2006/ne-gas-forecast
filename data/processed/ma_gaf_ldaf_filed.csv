@@ -6855,3 +6855,56 @@ effective,company,rate_class,unit,gaf,ldaf,source,gaf_therm,ldaf_therm
 2026-12-01,Unitil – Fitchburg Gas,G-51,$/Therm,0.5259,0.8147,DPU current rates page,0.5259,0.8147
 2026-12-01,Unitil – Fitchburg Gas,G-52,$/Therm,0.5259,0.5481,DPU current rates page,0.5259,0.5481
 2026-12-01,Unitil – Fitchburg Gas,G-53,$/Therm,0.5259,0.4958,DPU current rates page,0.5259,0.4958
+2027-01-01,Berkshire Gas,"Residential (R-1, R-3)",$/Therm,1.0048,,DPU current rates page,1.0048,
+2027-01-01,Berkshire Gas,"Residential (R-2, R-4)",$/Therm,1.0048,,DPU current rates page,1.0048,
+2027-01-01,Berkshire Gas,G-41/G-51,$/Therm,1.0048,0.329,DPU current rates page,1.0048,0.329
+2027-01-01,Berkshire Gas,G-42/G-52,$/Therm,1.0048,0.2701,DPU current rates page,1.0048,0.2701
+2027-01-01,Berkshire Gas,G-43/G-53,$/Therm,1.0048,0.2362,DPU current rates page,1.0048,0.2362
+2027-01-01,Berkshire Gas,T-54,$/Therm,1.0048,0.0222,DPU current rates page,1.0048,0.0222
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),Residential (R-1),$/Therm,0.7783,0.6394,DPU current rates page,0.7783,0.6394
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),Residential (R-2),$/Therm,0.7783,0.4122,DPU current rates page,0.7783,0.4122
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),Residential (R-3),$/Therm,0.9079,0.6394,DPU current rates page,0.9079,0.6394
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),Residential (R-4),$/Therm,0.9079,0.4122,DPU current rates page,0.9079,0.4122
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),G-40,$/Therm,0.9079,0.4105,DPU current rates page,0.9079,0.4105
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),G-41,$/Therm,0.9079,0.299,DPU current rates page,0.9079,0.299
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),G-42,$/Therm,0.9079,0.344,DPU current rates page,0.9079,0.344
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),G-43,$/Therm,0.9079,0.2971,DPU current rates page,0.9079,0.2971
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),G-50,$/Therm,0.7783,0.4105,DPU current rates page,0.7783,0.4105
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),G-51,$/Therm,0.7783,0.299,DPU current rates page,0.7783,0.299
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),G-52,$/Therm,0.7783,0.344,DPU current rates page,0.7783,0.344
+2027-01-01,Eversource Gas of MA (fmr. Bay State/Columbia),G-53,$/Therm,0.7783,0.2971,DPU current rates page,0.7783,0.2971
+2027-01-01,Liberty – Blackstone,"Residential (R-1, R-3)",$/Therm,1.0135,0.392,DPU current rates page,1.0135,0.392
+2027-01-01,Liberty – Blackstone,"Residential (R-2, R-4)",$/Therm,1.0135,0.0877,DPU current rates page,1.0135,0.0877
+2027-01-01,Liberty – Blackstone,"G-41, G-42, G-43",$/Therm,1.0135,0.5875,DPU current rates page,1.0135,0.5875
+2027-01-01,Liberty – Blackstone,"G-51, G-52, G-53",$/Therm,1.0135,0.5546,DPU current rates page,1.0135,0.5546
+2027-01-01,Liberty – Fall River/N. Attleboro,"Residential (R-1, R-3)",$/Therm,0.912,0.5417,DPU current rates page,0.912,0.5417
+2027-01-01,Liberty – Fall River/N. Attleboro,"Residential (R-2, R-4)",$/Therm,0.912,0.2374,DPU current rates page,0.912,0.2374
+2027-01-01,Liberty – Fall River/N. Attleboro,"G-41, G-42, G-43",$/Therm,0.912,0.7099,DPU current rates page,0.912,0.7099
+2027-01-01,Liberty – Fall River/N. Attleboro,"G-51, G-52, G-53",$/Therm,0.912,0.6042,DPU current rates page,0.912,0.6042
+2027-01-01,NSTAR Gas (Eversource),"Residential (R-1, R-3)",$/Therm,0.8341,0.8436,DPU current rates page,0.8341,0.8436
+2027-01-01,NSTAR Gas (Eversource),"Residential (R-2, R-4)",$/Therm,0.8341,0.672,DPU current rates page,0.8341,0.672
+2027-01-01,NSTAR Gas (Eversource),"G-41, G-51",$/Therm,0.8341,0.6123,DPU current rates page,0.8341,0.6123
+2027-01-01,NSTAR Gas (Eversource),"G-42, G-52",$/Therm,0.8341,0.517,DPU current rates page,0.8341,0.517
+2027-01-01,NSTAR Gas (Eversource),"Large C&I G-43, G-53",$/Therm,0.8341,0.3945,DPU current rates page,0.8341,0.3945
+2027-01-01,National Grid – Boston Gas,"Residential (R-1, R-3)",$/Therm,0.9668,,DPU current rates page,0.9668,
+2027-01-01,National Grid – Boston Gas,"Residential (R-2, R-4)",$/Therm,0.9668,,DPU current rates page,0.9668,
+2027-01-01,National Grid – Boston Gas,"G-41B/E, G-51B/E",$/Therm,0.9668,,DPU current rates page,0.9668,
+2027-01-01,National Grid – Boston Gas,"G-42B/E, G-52B/E",$/Therm,0.9668,,DPU current rates page,0.9668,
+2027-01-01,National Grid – Boston Gas,"G-43B/E, G-53B/E",$/Therm,0.9668,,DPU current rates page,0.9668,
+2027-01-01,National Grid – Boston Gas,"G-44B, G-54B",$/Therm,0.3637,,DPU current rates page,0.3637,
+2027-01-01,National Grid – Colonial Gas,"Residential (R-1, R-3)",$/Therm,0.9668,,DPU current rates page,0.9668,
+2027-01-01,National Grid – Colonial Gas,"Residential (R-2, R-4)",$/Therm,0.9668,,DPU current rates page,0.9668,
+2027-01-01,National Grid – Colonial Gas,"G-41, G-51",$/Therm,0.9668,,DPU current rates page,0.9668,
+2027-01-01,National Grid – Colonial Gas,"G-42, G-52",$/Therm,0.9668,,DPU current rates page,0.9668,
+2027-01-01,National Grid – Colonial Gas,"G-43, G-53",$/Therm,0.9668,,DPU current rates page,0.9668,
+2027-01-01,National Grid – Colonial Gas,"G-44, G-54",$/Therm,11.1765,,DPU current rates page,11.1765,
+2027-01-01,Unitil – Fitchburg Gas,Residential (R-1),$/Therm,0.5259,1.165,DPU current rates page,0.5259,1.165
+2027-01-01,Unitil – Fitchburg Gas,Residential (R-2),$/Therm,0.5259,0.7087,DPU current rates page,0.5259,0.7087
+2027-01-01,Unitil – Fitchburg Gas,Residential (R-3),$/Therm,0.7573,1.165,DPU current rates page,0.7573,1.165
+2027-01-01,Unitil – Fitchburg Gas,Residential (R-4),$/Therm,0.7573,0.7087,DPU current rates page,0.7573,0.7087
+2027-01-01,Unitil – Fitchburg Gas,G-41,$/Therm,0.7573,0.8147,DPU current rates page,0.7573,0.8147
+2027-01-01,Unitil – Fitchburg Gas,G-42,$/Therm,0.7573,0.5481,DPU current rates page,0.7573,0.5481
+2027-01-01,Unitil – Fitchburg Gas,G-43,$/Therm,0.7573,0.4958,DPU current rates page,0.7573,0.4958
+2027-01-01,Unitil – Fitchburg Gas,G-51,$/Therm,0.5259,0.8147,DPU current rates page,0.5259,0.8147
+2027-01-01,Unitil – Fitchburg Gas,G-52,$/Therm,0.5259,0.5481,DPU current rates page,0.5259,0.5481
+2027-01-01,Unitil – Fitchburg Gas,G-53,$/Therm,0.5259,0.4958,DPU current rates page,0.5259,0.4958
